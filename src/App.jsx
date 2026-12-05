@@ -3,6 +3,7 @@ import Admin from "./Admin";
 import PCBuilder from "./PcBuilder";
 import CartDrawer from "./components/CartDrawer";
 import GoogleReviewsSection from "./components/GoogleReviewsSection";
+import TrackingWarrantyModal from "./components/TrackingWarrantyModal";
 
 const NAVY = "#0B1F5E";
 const RED  = "#CC1A1A";
@@ -600,88 +601,6 @@ function RepairModal({onClose}){
             </div>
           </div>
         )}
-      </div>
-    </div>
-  );
-}
-
-// ─── SERVICE TRACKER ──────────────────────────────────────────────
-function ServiceTracker({onClose}){
-  const[jobId,setJobId]=useState("");
-  const[result,setResult]=useState(null);
-  const[loading,setLoading]=useState(false);
-  const[error,setError]=useState("");
-  const API=import.meta.env.VITE_API_URL||"http://localhost:5000/api";
-
-  async function track(){
-    if(!jobId.trim())return;
-    setLoading(true);setResult(null);setError("");
-    try{
-      const res=await fetch(API+"/service/track/"+jobId.trim().toUpperCase());
-      const d=await res.json();
-      if(!res.ok)throw new Error(d.error||"Job not found");
-      setResult(d);
-    }catch(e){setError(e.message||"Job ID not found. Please check and try again.");}
-    setLoading(false);
-  }
-
-  const STATUS_COLORS={"Received":"#d97706","Diagnosed":"#0891b2","In Progress":"#7c3aed","Ready for Pickup":"#16a34a","Completed":"#16a34a","Cancelled":"#dc2626"};
-
-  return(
-    <div onClick={e=>e.target===e.currentTarget&&onClose()} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.55)",zIndex:2000,display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
-      <div style={{background:"#fff",width:"100%",maxWidth:480}}>
-        <div style={{padding:"20px 28px 16px",borderBottom:"1px solid #eee",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-          <div>
-            <div style={{fontSize:11,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",color:"#999",marginBottom:4}}>Repair Status</div>
-            <div style={{fontWeight:700,fontSize:20,color:NAVY}}>Track Your Service</div>
-          </div>
-          <button onClick={onClose} style={{background:"none",border:"none",fontSize:22,cursor:"pointer",color:"#aaa"}}>×</button>
-        </div>
-        <div style={{padding:"22px 28px 28px"}}>
-          <div style={{fontSize:13,color:"#666",marginBottom:16}}>Enter your Job ID received at the time of service booking.</div>
-          <div style={{display:"flex",gap:10,marginBottom:20}}>
-            <input value={jobId} onChange={e=>setJobId(e.target.value)} onKeyDown={e=>e.key==="Enter"&&track()}
-              placeholder="e.g. ADV-2026-001"
-              style={{flex:1,border:"1.5px solid #ddd",padding:"11px 14px",fontSize:14,fontFamily:"inherit",outline:"none",color:"#111"}}
-              onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor="#ddd"}/>
-            <button onClick={track} disabled={!jobId.trim()||loading}
-              style={{background:jobId.trim()?NAVY:"#ccc",color:"#fff",border:"none",padding:"11px 20px",fontSize:13,fontWeight:700,cursor:jobId.trim()?"pointer":"not-allowed",fontFamily:"inherit"}}>
-              {loading?"...":"Track"}
-            </button>
-          </div>
-          {error&&<div style={{background:"#fff0f0",border:"1px solid #fecaca",padding:"12px 16px",fontSize:13,color:"#dc2626",marginBottom:16}}>⚠️ {error}</div>}
-          {result&&(
-            <div style={{background:"#f5f7fa",border:"1px solid #dde2f0",padding:"20px"}}>
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:16}}>
-                <div>
-                  <div style={{fontWeight:700,fontSize:16,color:NAVY}}>{result.deviceType} — {result.brand} {result.model}</div>
-                  <div style={{fontSize:12,color:"#888",marginTop:3}}>Job ID: <strong style={{fontFamily:"monospace"}}>{result.jobId}</strong></div>
-                  {result.customerName&&<div style={{fontSize:12,color:"#888",marginTop:2}}>{result.customerName}</div>}
-                </div>
-                <span style={{background:STATUS_COLORS[result.status]||"#888",color:"#fff",fontSize:10,fontWeight:700,padding:"4px 12px",letterSpacing:".06em",textTransform:"uppercase",flexShrink:0}}>
-                  {result.status}
-                </span>
-              </div>
-              <div style={{display:"flex",flexDirection:"column",gap:10}}>
-                {result.timeline?.map((t,i)=>(
-                  <div key={i} style={{display:"flex",gap:12,alignItems:"flex-start"}}>
-                    <div style={{width:8,height:8,borderRadius:"50%",background:i===result.timeline.length-1?NAVY:"#ddd",flexShrink:0,marginTop:5,border:i===result.timeline.length-1?"2px solid "+NAVY:"2px solid #ddd"}}/>
-                    <div>
-                      <div style={{fontSize:13,fontWeight:600,color:NAVY}}>{t.status}</div>
-                      <div style={{fontSize:11,color:"#888"}}>{new Date(t.date).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})}</div>
-                      {t.note&&<div style={{fontSize:12,color:"#555",marginTop:2}}>{t.note}</div>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {result.estimatedCost>0&&<div style={{marginTop:14,padding:"10px 14px",background:"#fff",border:"1px solid #e8e8e8",fontSize:13}}><strong>Estimated Cost:</strong> ₹{result.estimatedCost}</div>}
-              {result.status==="Ready for Pickup"&&<div style={{marginTop:10,padding:"10px 14px",background:"#f0fdf4",border:"1px solid #86efac",fontSize:13,color:"#15803d",fontWeight:600}}>Your device is ready. Please visit the store to collect it.</div>}
-            </div>
-          )}
-          <div style={{marginTop:20,padding:"12px 16px",background:"#f0f2f8",fontSize:12,color:"#555"}}>
-            <strong>Questions?</strong> Call us at <strong style={{color:NAVY}}>9435070738</strong> with your Job ID.
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -1969,6 +1888,7 @@ export default function App(){
   const[pcBuilderOpen,setPcBuilderOpen]=useState(false);
   const[repairOpen,setRepairOpen]=useState(false);
   const[serviceTrackerOpen,setServiceTrackerOpen]=useState(false);
+  const[trackerTab,setTrackerTab]=useState("repair");
   const[bulkQuoteOpen,setBulkQuoteOpen]=useState(false);
   const[wishlistOpen,setWishlistOpen]=useState(false);
   const[cartOpen,setCartOpen]=useState(false);
@@ -2385,6 +2305,9 @@ export default function App(){
               </div>
               <button className="nav-icon-btn" onClick={()=>{if(searchOpen&&!searchQuery)setSearchOpen(false);else{setSearchOpen(true);setActiveMenu(null);}}} style={{color:searchOpen?NAVY:"#333",fontSize:12,fontWeight:600}}>Search</button>
             </div>
+            <button className="nav-icon-btn" onClick={()=>{setTrackerTab("order");setServiceTrackerOpen(true);}} style={{fontSize:12,fontWeight:600}}>
+              Track
+            </button>
             <button className="nav-icon-btn" onClick={()=>currentUser?setAccountOpen(true):setAuthOpen(true)} style={{fontSize:12,fontWeight:600,position:"relative"}}>
               {currentUser?currentUser.name.split(" ")[0]:"Sign In"}
             </button>
@@ -2731,7 +2654,8 @@ export default function App(){
             </div>
             <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
               <button onClick={()=>setRepairOpen(true)} style={{background:RED,color:"#fff",border:"none",padding:"11px 24px",fontSize:13,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:"pointer",fontFamily:"inherit",borderRadius:4}}>Book a Service</button>
-              <button onClick={()=>setServiceTrackerOpen(true)} style={{background:"rgba(255,255,255,.08)",color:"rgba(255,255,255,.9)",border:"1px solid rgba(255,255,255,.25)",padding:"11px 20px",fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit",borderRadius:4}}>Track Repair</button>
+              <button onClick={()=>{setTrackerTab("repair");setServiceTrackerOpen(true);}} style={{background:"rgba(255,255,255,.08)",color:"rgba(255,255,255,.9)",border:"1px solid rgba(255,255,255,.25)",padding:"11px 20px",fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit",borderRadius:4}}>Track Repair / Order</button>
+              <button onClick={()=>{setTrackerTab("warranty");setServiceTrackerOpen(true);}} style={{background:"rgba(255,255,255,.08)",color:"rgba(255,255,255,.9)",border:"1px solid rgba(255,255,255,.25)",padding:"11px 20px",fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit",borderRadius:4}}>Warranty Check</button>
               <a href="tel:9435070738" style={{background:"none",color:"#fff",border:"1px solid rgba(255,255,255,.25)",padding:"11px 20px",fontSize:13,fontWeight:600,cursor:"pointer",display:"flex",alignItems:"center",gap:6,textDecoration:"none",borderRadius:4}}>📞 9435070738</a>
             </div>
           </div>
@@ -2883,14 +2807,15 @@ export default function App(){
           {[
             {head:"Products", links:["Laptops","Desktop PCs","Printers","Keyboards & Mouse","Monitors","Security & CCTV"]},
             {head:"Services", links:["Laptop Repair","Desktop Repair","Printer Service","Onsite Support","OS Installation"]},
-            {head:"Quick Links", links:["Track Repair","Build Your PC","Bulk Quote","About Us","Store Location"]},
+            {head:"Quick Links", links:["Track Repair / Order","Warranty Lookup","Build Your PC","Bulk Quote","About Us","Store Location"]},
             {head:"Visit Us", links:["Anand Arcade, Hospital Rd, Opp. Civil Hospital","Bilpar, Kanakpur, Silchar, Kanakpur Part-II, Assam 788001","Call: 03842-230952","WhatsApp: 9435070738","Mon–Sat: 10AM–8PM"]},
           ].map((col,i)=>(
             <div key={i} className="footer-col">
               <h4>{col.head}</h4>
               {col.links.map(l=>(
                 <a key={l} onClick={()=>{
-                  if(l==="Track Repair") setServiceTrackerOpen(true);
+                  if(l==="Track Repair / Order"){ setTrackerTab("order"); setServiceTrackerOpen(true); }
+                  else if(l==="Warranty Lookup"){ setTrackerTab("warranty"); setServiceTrackerOpen(true); }
                   else if(l==="Build Your PC") setPcBuilderOpen(true);
                   else if(l==="Bulk Quote") setBulkQuoteOpen(true);
                   else if(l==="Store Location"||l==="About Us") scroll("contact-section");
@@ -2978,7 +2903,7 @@ export default function App(){
       {modal&&<QuoteModal product={modal} onClose={()=>setModal(null)}/>}
       {pcBuilderOpen&&<PCBuilder onClose={()=>setPcBuilderOpen(false)} onEnquire={setModal}/>}
       {repairOpen&&<RepairModal onClose={()=>setRepairOpen(false)}/>}
-      {serviceTrackerOpen&&<ServiceTracker onClose={()=>setServiceTrackerOpen(false)}/>}
+      {serviceTrackerOpen&&<TrackingWarrantyModal initialTab={trackerTab} onClose={()=>setServiceTrackerOpen(false)}/>}
       {bulkQuoteOpen&&<BulkQuoteModal onClose={()=>setBulkQuoteOpen(false)}/>}
       {authOpen&&<AuthModal onClose={()=>setAuthOpen(false)} onLogin={u=>{setCurrentUser(u);setAuthOpen(false);}}/>}
       {accountOpen&&currentUser&&<MyAccountModal user={currentUser} onClose={()=>setAccountOpen(false)} onLogout={()=>setCurrentUser(null)}/>}

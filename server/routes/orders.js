@@ -106,12 +106,34 @@ router.get("/my", async (req, res) => {
   }
 });
 
-// GET /api/orders/track/:orderNumber — public order tracking
+// GET /api/orders/track/:orderNumber — public order tracking (by Order No. or 10-digit Phone)
 router.get("/track/:orderNumber", async (req, res) => {
   try {
-    const order = await Order.findOne({ orderNumber: req.params.orderNumber.trim().toUpperCase() });
-    if (!order) return res.status(404).json({ error: "Order not found" });
-    res.json(order);
+    const raw = req.params.orderNumber.trim();
+    const digits = raw.replace(/\D/g, "");
+    const sanitize = o => ({
+      orderNumber: o.orderNumber,
+      status: o.status,
+      fulfillmentType: o.fulfillmentType,
+      paymentMethod: o.paymentMethod,
+      totalAmount: o.totalAmount,
+      createdAt: o.createdAt,
+      updatedAt: o.updatedAt,
+      customerName: (o.shippingAddress?.name || "").split(/\s+/)[0] || "Customer",
+      products: (o.products || []).map(p => ({ name: p.name, quantity: p.quantity, price: p.price })),
+    });
+
+    if (digits.length >= 10 && !raw.toUpperCase().startsWith("ORD-")) {
+      const list = await Order.find({ "shippingAddress.phone": new RegExp(digits.slice(-10) + "$") })
+        .sort({ createdAt: -1 })
+        .limit(10);
+      if (!list.length) return res.status(404).json({ error: "No orders found for this phone number." });
+      return res.json({ orders: list.map(sanitize) });
+    }
+
+    const order = await Order.findOne({ orderNumber: raw.toUpperCase() });
+    if (!order) return res.status(404).json({ error: "Order not found. Please check your Order ID (e.g. ORD-2026-1234)." });
+    res.json({ orders: [sanitize(order)] });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

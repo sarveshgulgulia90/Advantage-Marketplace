@@ -5,6 +5,63 @@ const Settings  = require("../models/Settings");
 const adminAuth = require("../middleware/auth");
 const { deductInventory } = require("../utils/inventory");
 
+function maskName(name = "") {
+  const parts = String(name).trim().split(/\s+/);
+  if (!parts[0]) return "Customer";
+  return parts.map((p, idx) => (idx === 0 ? p : p.charAt(0) + "***")).join(" ");
+}
+
+function maskPhone(phone = "") {
+  const digits = String(phone).replace(/\D/g, "");
+  return digits.length >= 4 ? "******" + digits.slice(-4) : "";
+}
+
+// GET /api/invoices/warranty-lookup?q=... — public warranty lookup by Serial No., Invoice No., or Phone
+router.get("/warranty-lookup", async (req, res) => {
+  try {
+    const q = (req.query.q || "").trim();
+    if (!q || q.length < 4) {
+      return res.status(400).json({ error: "Enter a Serial No., Invoice No., or 10-digit phone number." });
+    }
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const exactRe = new RegExp("^" + escaped + "$", "i");
+    const digits = q.replace(/\D/g, "");
+
+    const orClauses = [
+      { invoiceNo: exactRe },
+      { "items.serialNo": exactRe },
+    ];
+    if (digits.length >= 10) {
+      orClauses.push({ phone: new RegExp(digits.slice(-10) + "$") });
+    }
+
+    const docs = await Invoice.find({ $or: orClauses }).sort({ createdAt: -1 }).limit(10);
+    if (!docs.length) {
+      return res.status(404).json({ error: "No warranty record found for this Serial No., Invoice No., or phone." });
+    }
+
+    const results = docs.map(inv => ({
+      invoiceNo: inv.invoiceNo,
+      date: inv.date,
+      createdAt: inv.createdAt,
+      customerName: maskName(inv.customerName),
+      phone: maskPhone(inv.phone),
+      paymentStatus: inv.paymentStatus,
+      items: (inv.items || []).map(it => ({
+        desc: it.desc,
+        serialNo: it.serialNo || "",
+        warranty: it.warranty || "",
+        qty: it.qty || 1,
+        hsn: it.hsn || "",
+      })),
+    }));
+
+    res.json({ results });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/invoices — list/search saved invoices
 router.get("/", adminAuth, async (req, res) => {
   try {

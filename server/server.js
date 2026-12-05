@@ -40,10 +40,19 @@ function genJobId(){
   return "ADV-" + new Date().getFullYear() + "-" + Math.floor(1000 + Math.random() * 9000);
 }
 
-// PUBLIC — track repair by job ID
+// PUBLIC — track repair by job ID or 10-digit phone
 app.get("/api/service/track/:jobId", async (req, res) => {
   try {
-    const job = await ServiceJob.findOne({ jobId: req.params.jobId.trim().toUpperCase() });
+    const raw = req.params.jobId.trim();
+    const digits = raw.replace(/\D/g, "");
+    if (digits.length >= 10 && !raw.toUpperCase().startsWith("ADV-")) {
+      const jobs = await ServiceJob.find({ phone: new RegExp(digits.slice(-10) + "$") })
+        .sort({ createdAt: -1 })
+        .limit(10);
+      if (!jobs.length) return res.status(404).json({ error: "No repair jobs found for this phone number." });
+      return res.json(jobs.length === 1 ? jobs[0] : { jobs });
+    }
+    const job = await ServiceJob.findOne({ jobId: raw.toUpperCase() });
     if (!job) return res.status(404).json({ error: "Job ID not found. Please check and try again." });
     res.json(job);
   } catch (err) { res.status(500).json({ error: err.message }); }
