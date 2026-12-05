@@ -85,7 +85,7 @@ router.post("/", async (req, res) => {
               </div>
               <p style="color:#555;font-size:13px;">Our team will call you at <strong>${phone}</strong> soon.</p>
               <div style="margin-top:20px;padding:14px;background:#0B1F5E;color:#fff;font-size:12px;line-height:1.8;">
-                Advantage Silchar — Anand Arcade, Opp. Civil Hospital, Silchar – 788001<br/>
+                Advantage Silchar — Anand Arcade, Hospital Rd, opposite Civil Hospital, Bilpar, Kanakpur, Silchar, Kanakpur Part-II, Assam 788001<br/>
                 03842-230952 / 9435070738 | Mon–Sat 10AM–8PM
               </div>
             </div>

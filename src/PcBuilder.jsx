@@ -444,7 +444,7 @@ export default function PCBuilder({onClose, onEnquire}){
                             (CAT_META[cat]?.label||cat)+": "+v.name+(v.price>0?" — Rs."+v.price.toLocaleString():" (Included)")
                           ).join("\n")+
                           "\n\nEstimated Total: Rs."+total.toLocaleString()+
-                          "\n\nTo order or enquire:\nAdvantage Silchar, Anand Arcade, Opp. Civil Hospital, Silchar\nCall: 9435070738";
+                          "\n\nTo order or enquire:\nAdvantage Silchar, Anand Arcade, Hospital Rd, opposite Civil Hospital, Bilpar, Kanakpur, Silchar, Kanakpur Part-II, Assam 788001\nCall: 9435070738";
 
                         if(navigator.share){
                           navigator.share({title:"My PC Build — Advantage Silchar",text:buildText}).catch(()=>{

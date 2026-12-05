@@ -41,8 +41,8 @@ router.post("/invoice", adminAuth, async (req, res) => {
     <div>
       <div style="font-size:22px;font-weight:900;color:#fff;letter-spacing:-.01em;">AD<span style="color:#CC1A1A;">V</span>ANTAGE <span style="font-size:14px;font-weight:700;color:rgba(255,255,255,.5);">SILCHAR</span></div>
       <div style="font-size:11px;color:rgba(255,255,255,.5);margin-top:6px;line-height:1.7;">
-        Anand Arcade, Opp. Civil Hospital, Hospital Road<br/>
-        Silchar – 788001, Assam &nbsp;|&nbsp; 9435070738
+        Anand Arcade, Hospital Rd, opposite Civil Hospital, Bilpar, Kanakpur<br/>
+        Silchar, Kanakpur Part-II, Assam 788001 &nbsp;|&nbsp; 9435070738
       </div>
     </div>
     <div style="text-align:right;">
@@ -96,7 +96,7 @@ router.post("/invoice", adminAuth, async (req, res) => {
   <div style="background:#0B1F5E;padding:16px 28px;text-align:center;">
     <div style="font-size:11px;color:rgba(255,255,255,.4);">
       Advantage Silchar — Est. 1995 &nbsp;|&nbsp; Silchar's trusted computer store &nbsp;|&nbsp; Mon–Sat, 10AM–8PM<br/>
-      Anand Arcade, Opposite Civil Hospital, Hospital Road, Silchar – 788001
+      Anand Arcade, Hospital Rd, opposite Civil Hospital, Bilpar, Kanakpur, Silchar, Kanakpur Part-II, Assam 788001
     </div>
   </div>
 

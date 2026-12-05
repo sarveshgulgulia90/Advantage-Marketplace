@@ -7,7 +7,8 @@ const BORDER = "#e2e4ea";
 
 const API  = import.meta.env.VITE_API_URL    || "http://localhost:5000/api";
 const BTKN = import.meta.env.VITE_ADMIN_TOKEN || "advantage_admin_secret_2025";
-const ADMIN_PASSWORD = "advantage1995";
+const ADMIN_PASSWORD = import.meta.env.VITE_ADMIN_PASSWORD || "advantage1995";
+const STORE_ADDRESS = "Anand Arcade, Hospital Rd, opposite Civil Hospital, Bilpar, Kanakpur, Silchar, Kanakpur Part-II, Assam 788001";
 const STORAGE_KEY = "advantage_products";
 
 const CATS = ["Laptops","Desktops","Printers","Accessories","Security & CCTV"];
@@ -444,7 +445,7 @@ function InvoiceModal({inq,onClose}){
     <div>
       <div class="company-name">AD<span>V</span>ANTAGE <span style="font-size:15px;font-weight:700;color:#666;">SILCHAR</span></div>
       <div class="company-info">
-        Anand Arcade, Opposite Civil Hospital, Hospital Road, Silchar – 788001, Assam<br/>
+        ${STORE_ADDRESS}<br/>
         Phone: 03842-230952 / 9435070738 &nbsp;|&nbsp; Email: advantage.it@gmail.com<br/>
         ${gst?'GSTIN: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (Enter GSTIN)':''}
       </div>
@@ -659,7 +660,7 @@ ${gst?"<tfoot><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px
                 "\n\nSubtotal: Rs."+subtotal.toLocaleString()+
                 (gst?"\nGST (18%): Rs."+gstAmt.toFixed(2):"")+
                 "\nTotal: Rs."+total.toLocaleString()+
-                "\n\nThank you for choosing Advantage Silchar!\nAnand Arcade, Opp. Civil Hospital, Silchar. Call: 9435070738"
+                "\n\nThank you for choosing Advantage Silchar!\n" + STORE_ADDRESS + ". Call: 9435070738"
               )} target="_blank" rel="noreferrer"
                 style={{background:"#25D366",color:"#fff",padding:"8px 16px",fontSize:11,fontWeight:700,textDecoration:"none",whiteSpace:"nowrap",display:"block",textAlign:"center"}}>
                 WhatsApp
@@ -834,7 +835,7 @@ function InstitutionalQuotation(){
     <div class="header-left">
       <div class="store-name">AD<span>V</span>ANTAGE <span style="font-size:13px;font-weight:700;color:#666;">SILCHAR</span></div>
       <div class="store-sub">
-        Anand Arcade, Opposite Civil Hospital, Hospital Road, Silchar – 788001, Assam<br/>
+        ${STORE_ADDRESS}<br/>
         Phone: 03842-230952 / 9435070738 &nbsp;|&nbsp; Email: advantage.it@gmail.com<br/>
         Mon–Sat: 10:00 AM – 8:00 PM
       </div>
@@ -868,9 +869,9 @@ function InstitutionalQuotation(){
       <div class="box-name">Advantage Silchar</div>
       <div class="box-detail">
         Computer Sales &amp; Service<br/>
-        Anand Arcade, Opp. Civil Hospital<br/>
-        Hospital Road, Silchar – 788001<br/>
-        Assam, India<br/>
+        Anand Arcade, Hospital Rd, opposite Civil Hospital<br/>
+        Bilpar, Kanakpur, Silchar, Kanakpur Part-II<br/>
+        Assam 788001, India<br/>
         9435070738
       </div>
     </div>
@@ -1339,7 +1340,7 @@ export default function Admin({defaultProducts,onExit}){
 <div class="header">
   <div>
     <div class="store-name">AD<span>V</span>ANTAGE SILCHAR</div>
-    <div style="font-size:11px;color:#666;margin-top:4px;">Anand Arcade, Opp. Civil Hospital, Silchar</div>
+    <div style="font-size:11px;color:#666;margin-top:4px;">${STORE_ADDRESS}</div>
   </div>
   <div style="text-align:right;">
     <h2>Service Department Report</h2>
@@ -1552,14 +1553,15 @@ export default function Admin({defaultProducts,onExit}){
           </div>
         </div>
         <div style={{fontSize:11,fontWeight:700,letterSpacing:".1em",textTransform:"uppercase",color:"#aaa",marginBottom:6}}>Admin Access</div>
-        <div style={{fontSize:22,fontWeight:800,color:NAVY,marginBottom:24}}>Sign In</div>
-        <input type="password" placeholder="Password" value={pw}
+        <div style={{fontSize:22,fontWeight:800,color:NAVY,marginBottom:8}}>Sign In</div>
+        <div style={{fontSize:12,color:"#777",marginBottom:20}}>Enter administrator password to access the store dashboard.</div>
+        <input type="password" placeholder="Enter Admin Password" value={pw} autoFocus
           onChange={e=>{setPw(e.target.value);setPwErr(false);}}
-          onKeyDown={e=>e.key==="Enter"&&(pw===ADMIN_PASSWORD?setAuthed(true):setPwErr(true))}
+          onKeyDown={e=>e.key==="Enter"&&(pw===ADMIN_PASSWORD?(setAuthed(true),setPw("")):setPwErr(true))}
           style={{...INP,borderColor:pwErr?RED:BORDER,marginBottom:8,padding:"11px 12px",fontSize:14}}
           onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=pwErr?RED:BORDER}/>
-        {pwErr&&<div style={{fontSize:12,color:RED,marginBottom:10}}>Incorrect password.</div>}
-        <button onClick={()=>pw===ADMIN_PASSWORD?setAuthed(true):setPwErr(true)}
+        {pwErr&&<div style={{fontSize:12,color:RED,marginBottom:10}}>Incorrect password. Please try again.</div>}
+        <button onClick={()=>pw===ADMIN_PASSWORD?(setAuthed(true),setPw("")):setPwErr(true)}
           style={{width:"100%",background:NAVY,color:"#fff",border:"none",padding:"12px",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",letterSpacing:".04em"}}>
           Sign In
         </button>
@@ -1594,7 +1596,7 @@ export default function Admin({defaultProducts,onExit}){
         <div style={{display:"flex",gap:10,alignItems:"center"}}>
           <span style={{fontSize:11,color:"rgba(255,255,255,.35)"}}>{products.length} products</span>
           <button onClick={onExit} style={{background:"none",border:"1px solid rgba(255,255,255,.2)",color:"rgba(255,255,255,.7)",padding:"6px 14px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit",letterSpacing:".04em"}}>View Website</button>
-          <button onClick={()=>setAuthed(false)} style={{background:"none",border:"none",color:"rgba(255,255,255,.3)",padding:"6px 10px",fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>Logout</button>
+          <button onClick={()=>{setAuthed(false);setPw("");}} style={{background:"none",border:"none",color:"rgba(255,255,255,.3)",padding:"6px 10px",fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>Logout</button>
         </div>
       </div>
 

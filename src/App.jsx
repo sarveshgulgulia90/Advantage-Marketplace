@@ -5,6 +5,14 @@ import PCBuilder from "./PcBuilder";
 const NAVY = "#0B1F5E";
 const RED  = "#CC1A1A";
 const API  = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const STORE_ADDRESS = "Anand Arcade, Hospital Rd, opposite Civil Hospital, Bilpar, Kanakpur, Silchar, Kanakpur Part-II, Assam 788001";
+const STORE_MAPS_EMBED = "https://maps.google.com/maps?q=" + encodeURIComponent(STORE_ADDRESS) + "&output=embed&z=17";
+const STORE_MAPS_LINK = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(STORE_ADDRESS);
+
+function isAdminRoute() {
+  const path = window.location.pathname.replace(/\/+$/, "").toLowerCase();
+  return path === "/admin" || window.location.hash.toLowerCase() === "#admin";
+}
 
 function useProducts(defaults) {
   const [products, setProducts] = useState(() => {
@@ -486,7 +494,7 @@ function RepairModal({onClose}){
                   <RadioBtn val="Onsite Visit" group="serviceType"/>
                 </div>
                 <div style={{fontSize:11,color:"#888",marginTop:6}}>
-                  {form.serviceType==="Carry-in"?"Bring your device to Anand Arcade, Opp. Civil Hospital, Silchar":"Our technician will visit your home/office"}
+                  {form.serviceType==="Carry-in"?"Bring your device to "+STORE_ADDRESS:"Our technician will visit your home/office"}
                 </div>
               </div>
               <div>
@@ -554,7 +562,7 @@ function RepairModal({onClose}){
                 <body>
                 <div style="border-left:4px solid #CC1A1A;padding-left:16px;margin-bottom:20px;">
                   <h2>ADVANTAGE SILCHAR</h2>
-                  <p style="margin:0;font-size:12px;color:#666;">Anand Arcade, Opp. Civil Hospital, Silchar – 788001 | 9435070738</p>
+                  <p style="margin:0;font-size:12px;color:#666;">${STORE_ADDRESS} | 9435070738</p>
                 </div>
                 <h3 style="color:#CC1A1A;margin-bottom:4px;">REPAIR SERVICE RECEIPT</h3>
                 ${jobId?'<p style="font-size:13px;color:#555;margin:0;">Job ID:</p><div class="jobid">'+jobId+'</div>':''}
@@ -1655,7 +1663,7 @@ function ProductPage({p,onBack,onQuote,onViewRelated}){
             )}
             <div style={{marginTop:16,background:"#f8fafc",border:"1px solid #dde2f0",padding:"16px 18px",borderRadius:6}}>
               <div style={{fontSize:11,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",color:NAVY,marginBottom:12}}>Store Info & Assurance</div>
-              {[{icon:"📍",text:"Anand Arcade, Opposite Civil Hospital, Silchar – 788001"},{icon:"📞",text:"03842-230952 · 9435070738 (Call / WhatsApp)"},{icon:"🕒",text:"Mon – Sat · 10:00 AM – 8:00 PM"},{icon:"✨",text:"100% Genuine with Official Brand Warranty"},{icon:"⚡",text:"Same-day live demo & express data transfer available"}].map((item,i)=>(
+              {[{icon:"📍",text:STORE_ADDRESS},{icon:"📞",text:"03842-230952 · 9435070738 (Call / WhatsApp)"},{icon:"🕒",text:"Mon – Sat · 10:00 AM – 8:00 PM"},{icon:"✨",text:"100% Genuine with Official Brand Warranty"},{icon:"⚡",text:"Same-day live demo & express data transfer available"}].map((item,i)=>(
                 <div key={i} style={{display:"flex",gap:10,fontSize:12,color:"#444",marginBottom:8,fontWeight:500,alignItems:"flex-start"}}><span style={{flexShrink:0}}>{item.icon}</span><span>{item.text}</span></div>
               ))}
             </div>
@@ -1692,8 +1700,8 @@ function ProductPage({p,onBack,onQuote,onViewRelated}){
               <button onClick={()=>{
                 const txt=p.name+" — "+p.price+"\n"+
                   (p.spec?p.spec+"\n":"")+
-                  "\nAvailable at Advantage Silchar, Silchar\n"+
-                  "Anand Arcade, Opp. Civil Hospital\n"+
+                  "\nAvailable at Advantage Silchar\n"+
+                  STORE_ADDRESS+"\n"+
                   "Call: 9435070738";
                 if(navigator.share){
                   navigator.share({title:p.name,text:txt}).catch(()=>{});
@@ -1722,7 +1730,7 @@ function ProductPage({p,onBack,onQuote,onViewRelated}){
                 <body>
                 <div style="border-left:5px solid #CC1A1A;padding-left:16px;margin-bottom:24px;">
                   <h2>ADVANTAGE SILCHAR</h2>
-                  <p style="margin:0;font-size:13px;color:#666;">Anand Arcade, Opp. Civil Hospital, Hospital Road, Silchar – 788001<br/>9435070738 &nbsp;|&nbsp; ✉️ advantage.it@gmail.com</p>
+                  <p style="margin:0;font-size:13px;color:#666;">${STORE_ADDRESS}<br/>9435070738 &nbsp;|&nbsp; ✉️ advantage.it@gmail.com</p>
                 </div>
                 <div style="background:#f5f7fa;padding:16px 20px;border-radius:4px;margin-bottom:20px;">
                   <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#CC1A1A;margin-bottom:6px;">${p.cat}</div>
@@ -1893,7 +1901,7 @@ function ProductPage({p,onBack,onQuote,onViewRelated}){
 // ─── MAIN APP ──────────────────────────────────────────────────────
 export default function App(){
   const scrollY=useScrollY();
-  const[adminOpen,setAdminOpen]=useState(false);
+  const[adminOpen,setAdminOpen]=useState(()=>isAdminRoute());
   const[pcBuilderOpen,setPcBuilderOpen]=useState(false);
   const[repairOpen,setRepairOpen]=useState(false);
   const[serviceTrackerOpen,setServiceTrackerOpen]=useState(false);
@@ -1950,10 +1958,14 @@ export default function App(){
   useEffect(()=>{const fn=e=>{if(menuRef.current&&!menuRef.current.contains(e.target))setActiveMenu(null);};document.addEventListener("mousedown",fn);return()=>document.removeEventListener("mousedown",fn);},[]);
   useEffect(()=>{if(searchOpen)setTimeout(()=>searchRef.current?.focus(),50);},[searchOpen]);
   useEffect(()=>{
-    if(window.location.hash==="#admin")setAdminOpen(true);
-    const fn=()=>{if(window.location.hash==="#admin")setAdminOpen(true);};
-    window.addEventListener("hashchange",fn);
-    return()=>window.removeEventListener("hashchange",fn);
+    const checkAdmin=()=>setAdminOpen(isAdminRoute());
+    checkAdmin();
+    window.addEventListener("hashchange",checkAdmin);
+    window.addEventListener("popstate",checkAdmin);
+    return()=>{
+      window.removeEventListener("hashchange",checkAdmin);
+      window.removeEventListener("popstate",checkAdmin);
+    };
   },[]);
 
   useEffect(()=>{
@@ -2015,7 +2027,7 @@ export default function App(){
 
   // ── Admin view ──
   if(adminOpen)return(
-    <Admin defaultProducts={PRODUCTS} onExit={()=>{setAdminOpen(false);history.pushState("","",window.location.pathname);}}/>
+    <Admin defaultProducts={PRODUCTS} onExit={()=>{setAdminOpen(false);history.pushState("","","/");}}/>
   );
 
   // ── Main Website View ──
@@ -2119,8 +2131,8 @@ export default function App(){
         .brand-item{background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:14px 10px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#64748b;transition:all .15s;cursor:default;box-shadow:0 1px 3px rgba(0,0,0,0.02);}
         .brand-item:hover{background:#fff;color:${NAVY};border-color:${NAVY};transform:translateY(-2px);box-shadow:0 4px 12px rgba(11,31,94,0.08);}
         .info-bar{border-top:1px solid #dde2f0;border-bottom:1px solid #dde2f0;background:#fff;}
-        .info-bar-inner{max-width:1340px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);}
-        .info-item{padding:28px 32px;border-right:1px solid #dde2f0;display:flex;gap:14px;align-items:flex-start;}
+        .info-bar-inner{max-width:1340px;margin:0 auto;display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;}
+        .info-item{padding:26px 24px;border-right:1px solid #dde2f0;display:flex;gap:14px;align-items:flex-start;}
         .info-item:last-child{border-right:none;}
         .info-item .ii-icon{font-size:24px;flex-shrink:0;margin-top:2px;}
         .info-item .ii-label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:${RED};margin-bottom:4px;}
@@ -2221,7 +2233,7 @@ export default function App(){
 
       {/* UTIL BAR */}
       <div className="util-bar">
-        <span>📍 Anand Arcade, Opposite Civil Hospital, Silchar – 788001</span>
+        <span>📍 {STORE_ADDRESS}</span>
         <div style={{display:"flex",alignItems:"center"}}>
           <span>Mon – Sat</span><span className="util-divider">|</span>
           <strong style={{color:"#fff"}}>10:00 AM – 8:00 PM</strong><span className="util-divider">|</span>
@@ -2358,7 +2370,7 @@ export default function App(){
         </div>
         <div style={{background:"#f5f7fa",margin:"16px",padding:"16px 18px",borderRadius:6}}>
           <div style={{fontSize:12,fontWeight:700,color:NAVY,marginBottom:10,textTransform:"uppercase",letterSpacing:".06em"}}>Visit Us</div>
-          {[{icon:"📍",text:"Anand Arcade, Opp. Civil Hospital, Silchar – 788001"},{icon:"📞",text:"03842-230952 · 9435070738"},{icon:"🕒",text:"Mon – Sat · 10:00 AM – 8:00 PM"}].map((c,i)=>(
+          {[{icon:"📍",text:STORE_ADDRESS},{icon:"📞",text:"03842-230952 · 9435070738"},{icon:"🕒",text:"Mon – Sat · 10:00 AM – 8:00 PM"}].map((c,i)=>(
             <div key={i} style={{display:"flex",gap:8,fontSize:12,color:"#555",marginBottom:7,fontWeight:500,alignItems:"flex-start"}}><span style={{flexShrink:0}}>{c.icon}</span><span>{c.text}</span></div>
           ))}
         </div>
@@ -2408,8 +2420,8 @@ export default function App(){
           <div className="trust-item">
             <span className="trust-icon">📍</span>
             <div>
-              <strong>Opp. Civil Hospital</strong>
-              <small>Anand Arcade, Hospital Road</small>
+              <strong>Opposite Civil Hospital</strong>
+              <small>Anand Arcade, Hospital Rd, Bilpar, Kanakpur</small>
             </div>
           </div>
           <div className="trust-item">
@@ -2653,7 +2665,7 @@ export default function App(){
       <div className="info-bar" id="contact-section">
         <div className="info-bar-inner">
           {[
-            {icon:"📍",label:"Store Address", val:"Anand Arcade\nOpposite Civil Hospital\nSilchar – 788001, Assam"},
+            {icon:"📍",label:"Store Address", val:"Anand Arcade, Hospital Rd\nopposite Civil Hospital, Bilpar, Kanakpur\nSilchar, Kanakpur Part-II, Assam 788001"},
             {icon:"📞",label:"Phone Numbers", val:"03842-230952\n9435070738 (Sales & Service)"},
             {icon:"✉️",label:"Email Address", val:"advantage.it@gmail.com"},
             {icon:"🕒",label:"Store Hours",   val:"Monday – Saturday\n10:00 AM – 8:00 PM (Closed Sun)"},
@@ -2667,14 +2679,14 @@ export default function App(){
       </div>
 
       {/* GOOGLE MAPS */}
-      <div style={{width:"100%",position:"relative"}}>
+      <div style={{width:"100%",position:"relative",background:"#f0f2f8"}}>
         <iframe
           title="Advantage Silchar Location"
-          src="https://maps.google.com/maps?q=Anand+Arcade+Civil+Hospital+Road+Silchar+Assam+788001&output=embed&z=17"
-          width="100%" height="320" style={{border:0,display:"block"}} allowFullScreen loading="lazy"
+          src={STORE_MAPS_EMBED}
+          width="100%" height="340" style={{border:0,display:"block",position:"relative",zIndex:1}} allowFullScreen loading="lazy"
           referrerPolicy="no-referrer-when-downgrade"/>
-        <a href="https://www.google.com/maps/search/Anand+Arcade+Opposite+Civil+Hospital+Silchar+Assam+788001" target="_blank" rel="noreferrer"
-          style={{position:"absolute",bottom:16,right:16,background:NAVY,color:"#fff",padding:"10px 20px",fontSize:13,fontWeight:700,textDecoration:"none",display:"flex",alignItems:"center",gap:6,boxShadow:"0 2px 8px rgba(0,0,0,.3)"}}>
+        <a href={STORE_MAPS_LINK} target="_blank" rel="noreferrer"
+          style={{position:"absolute",bottom:16,left:16,zIndex:10,background:NAVY,color:"#fff",padding:"10px 20px",fontSize:13,fontWeight:700,textDecoration:"none",display:"flex",alignItems:"center",gap:6,borderRadius:4,boxShadow:"0 4px 12px rgba(0,0,0,.3)"}}>
           📍 Get Directions
         </a>
       </div>
@@ -2748,7 +2760,7 @@ export default function App(){
             {head:"Products", links:["Laptops","Desktop PCs","Printers","Keyboards & Mouse","Monitors","Security & CCTV"]},
             {head:"Services", links:["Laptop Repair","Desktop Repair","Printer Service","Onsite Support","OS Installation"]},
             {head:"Quick Links", links:["Track Repair","Build Your PC","Bulk Quote","About Us","Store Location"]},
-            {head:"Visit Us", links:["Anand Arcade, Opp. Civil Hospital","Silchar – 788001, Assam","Call: 03842-230952","WhatsApp: 9435070738","Mon–Sat: 10AM–8PM"]},
+            {head:"Visit Us", links:["Anand Arcade, Hospital Rd, Opp. Civil Hospital","Bilpar, Kanakpur, Silchar, Kanakpur Part-II, Assam 788001","Call: 03842-230952","WhatsApp: 9435070738","Mon–Sat: 10AM–8PM"]},
           ].map((col,i)=>(
             <div key={i} className="footer-col">
               <h4>{col.head}</h4>
@@ -2767,7 +2779,7 @@ export default function App(){
         <div className="footer-bottom">
           <div className="footer-bottom-inner">
             <span>© 2026 Advantage Silchar. All rights reserved. Trusted IT Solutions Since 1995.</span>
-            <span>Hospital Road, Silchar, Assam – 788001</span>
+            <span>{STORE_ADDRESS}</span>
           </div>
         </div>
       </footer>
