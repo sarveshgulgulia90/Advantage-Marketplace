@@ -4,6 +4,7 @@ import PCBuilder from "./PcBuilder";
 import CartDrawer from "./components/CartDrawer";
 import GoogleReviewsSection from "./components/GoogleReviewsSection";
 import TrackingWarrantyModal from "./components/TrackingWarrantyModal";
+import { getStoreStatus } from "./utils/storeStatus";
 
 const NAVY = "#0B1F5E";
 const RED  = "#CC1A1A";
@@ -1900,6 +1901,25 @@ export default function App(){
   });
   const[pwaPrompt,setPwaPrompt]=useState(null);
   const[pwaInstalled,setPwaInstalled]=useState(false);
+  const[storeSettings,setStoreSettings]=useState(()=>{
+    try{const s=localStorage.getItem("advantage_store_settings");return s?JSON.parse(s):{};}catch{return{};}
+  });
+  const[nowTick,setNowTick]=useState(()=>new Date());
+
+  useEffect(()=>{
+    fetch(API+"/settings/public")
+      .then(r=>r.ok?r.json():null)
+      .then(d=>{if(d){setStoreSettings(d);try{localStorage.setItem("advantage_store_settings",JSON.stringify({...storeSettings,...d}));}catch{}}})
+      .catch(()=>{});
+    const onStorage=()=>{
+      try{const s=localStorage.getItem("advantage_store_settings");if(s)setStoreSettings(JSON.parse(s));}catch{}
+    };
+    window.addEventListener("storage",onStorage);
+    const t=setInterval(()=>setNowTick(new Date()),60000);
+    return()=>{window.removeEventListener("storage",onStorage);clearInterval(t);};
+  },[]);
+
+  const storeStatus=getStoreStatus(storeSettings,nowTick);
 
   const[cart,setCart]=useState(()=>{
     try{const s=localStorage.getItem("advantage_cart");return s?JSON.parse(s):[];}catch{return[];}
@@ -2269,12 +2289,27 @@ export default function App(){
         </div>
       )}
 
+      {/* HOLIDAY SHUTTER NOTICE */}
+      {storeStatus.isHoliday&&(
+        <div style={{background:"#991b1b",color:"#fff",padding:"8px 24px",textAlign:"center",fontSize:12,fontWeight:700,letterSpacing:".02em"}}>
+          🔴 STORE CLOSED TODAY: {storeStatus.detail}
+        </div>
+      )}
+
       {/* UTIL BAR */}
       <div className="util-bar">
         <span>📍 {STORE_ADDRESS}</span>
-        <div style={{display:"flex",alignItems:"center"}}>
-          <span>Mon – Sat</span><span className="util-divider">|</span>
-          <strong style={{color:"#fff"}}>10:00 AM – 8:00 PM</strong><span className="util-divider">|</span>
+        <div style={{display:"flex",alignItems:"center",gap:4}}>
+          <span style={{
+            display:"inline-flex",alignItems:"center",gap:5,
+            background:storeStatus.isOpen?"rgba(34,197,94,.16)":"rgba(239,68,68,.2)",
+            color:storeStatus.isOpen?"#4ade80":"#fca5a5",
+            border:"1px solid "+(storeStatus.isOpen?"rgba(74,222,128,.35)":"rgba(252,165,165,.35)"),
+            padding:"2px 9px",borderRadius:20,fontSize:11,fontWeight:700,whiteSpace:"nowrap"
+          }}>
+            {storeStatus.dot} {storeStatus.shortLabel}
+          </span>
+          <span className="util-divider">|</span>
           <a href="tel:0384230952">03842-230952</a><span className="util-divider">|</span>
           <a href="tel:9435070738"><strong style={{color:"#ff6b6b"}}>9435070738</strong></a>
         </div>
@@ -2414,6 +2449,9 @@ export default function App(){
         </div>
         <div style={{background:"#f5f7fa",margin:"16px",padding:"16px 18px",borderRadius:6}}>
           <div style={{fontSize:12,fontWeight:700,color:NAVY,marginBottom:10,textTransform:"uppercase",letterSpacing:".06em"}}>Visit Us</div>
+          <div style={{display:"inline-flex",alignItems:"center",gap:6,marginBottom:10,padding:"4px 10px",borderRadius:14,fontSize:11,fontWeight:700,background:storeStatus.isOpen?"#f0fdf4":"#fef2f2",color:storeStatus.isOpen?"#15803d":"#dc2626",border:"1px solid "+(storeStatus.isOpen?"#86efac":"#fecaca")}}>
+            {storeStatus.dot} {storeStatus.shortLabel}
+          </div>
           {[{icon:"📍",text:STORE_ADDRESS},{icon:"📞",text:"03842-230952 · 9435070738"},{icon:"🕒",text:"Mon – Sat · 10:00 AM – 8:00 PM"}].map((c,i)=>(
             <div key={i} style={{display:"flex",gap:8,fontSize:12,color:"#555",marginBottom:7,fontWeight:500,alignItems:"flex-start"}}><span style={{flexShrink:0}}>{c.icon}</span><span>{c.text}</span></div>
           ))}
@@ -2713,11 +2751,25 @@ export default function App(){
             {icon:"📍",label:"Store Address", val:"Anand Arcade, Hospital Rd\nopposite Civil Hospital, Bilpar, Kanakpur\nSilchar, Kanakpur Part-II, Assam 788001"},
             {icon:"📞",label:"Phone Numbers", val:"03842-230952\n9435070738 (Sales & Service)"},
             {icon:"✉️",label:"Email Address", val:"advantage.it@gmail.com"},
-            {icon:"🕒",label:"Store Hours",   val:"Monday – Saturday\n10:00 AM – 8:00 PM (Closed Sun)"},
+            {icon:"🕒",label:"Store Hours",   val:"Monday – Saturday\n10:00 AM – 8:00 PM (Closed Sun)", status:storeStatus},
           ].map((c,i)=>(
             <div key={i} className="info-item">
               <span className="ii-icon">{c.icon}</span>
-              <div><div className="ii-label">{c.label}</div><div className="ii-val">{c.val}</div></div>
+              <div>
+                <div className="ii-label">{c.label}</div>
+                <div className="ii-val">{c.val}</div>
+                {c.status&&(
+                  <div style={{
+                    display:"inline-flex",alignItems:"center",gap:5,marginTop:8,
+                    padding:"3px 10px",borderRadius:16,fontSize:11,fontWeight:700,
+                    background:c.status.isOpen?"#f0fdf4":"#fef2f2",
+                    color:c.status.isOpen?"#15803d":"#dc2626",
+                    border:"1px solid "+(c.status.isOpen?"#86efac":"#fecaca"),
+                  }}>
+                    {c.status.dot} {c.status.shortLabel}
+                  </div>
+                )}
+              </div>
             </div>
           ))}
         </div>

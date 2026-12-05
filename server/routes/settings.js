@@ -23,6 +23,8 @@ router.get("/public", async (req, res) => {
       ifsc: s.ifsc,
       defaultHsn: s.defaultHsn,
       serviceSac: s.serviceSac,
+      holidayClosed: Boolean(s.holidayClosed),
+      holidayReason: s.holidayReason || "",
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -44,11 +46,14 @@ router.put("/", adminAuth, async (req, res) => {
   try {
     const allowed = [
       "storeName", "gstin", "pan", "upiId", "upiName",
-      "bankName", "accountNo", "ifsc", "defaultHsn", "serviceSac", "invoicePrefix"
+      "bankName", "accountNo", "ifsc", "defaultHsn", "serviceSac", "invoicePrefix", "holidayReason"
     ];
     const update = {};
     for (const k of allowed) {
       if (req.body[k] !== undefined) update[k] = String(req.body[k]).trim();
+    }
+    if (req.body.holidayClosed !== undefined) {
+      update.holidayClosed = Boolean(req.body.holidayClosed);
     }
     if (req.body.invoiceCounter !== undefined && !isNaN(Number(req.body.invoiceCounter))) {
       update.invoiceCounter = Math.max(0, Number(req.body.invoiceCounter));

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { generateUpiQrDataUrl, formatRupees } from "../utils/qr";
+import { getStoreStatus } from "../utils/storeStatus";
 
 const NAVY = "#0B1F5E";
 const RED = "#CC1A1A";
@@ -233,12 +234,64 @@ export function StoreSettingsTab({ settings, onSave, saving }) {
 
   const inp = { width: "100%", border: "1px solid " + BORDER, padding: "9px 12px", fontSize: 13, fontFamily: "inherit", outline: "none", color: "#111", background: "#fff" };
   const lbl = { fontSize: 10, fontWeight: 700, color: "#777", textTransform: "uppercase", letterSpacing: ".06em", display: "block", marginBottom: 5 };
+  const liveStatus = getStoreStatus(form);
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.8fr", gap: 20, alignItems: "start" }}>
-      <div style={{ background: "#fff", border: "1px solid " + BORDER, padding: 22 }}>
-        <div style={{ fontWeight: 700, fontSize: 15, color: NAVY, marginBottom: 4 }}>Store Billing, GSTIN & UPI Settings</div>
-        <div style={{ fontSize: 12, color: "#888", marginBottom: 18 }}>Printed automatically on every Tax Invoice and shown in Checkout UPI payment.</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+        {/* Holiday Shutter Toggle Card */}
+        <div style={{ background: form.holidayClosed ? "#fef2f2" : "#fff", border: "1.5px solid " + (form.holidayClosed ? RED : BORDER), padding: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 15, color: form.holidayClosed ? RED : NAVY }}>
+                Store Shutter Status: {liveStatus.dot} {liveStatus.shortLabel}
+              </div>
+              <div style={{ fontSize: 12, color: "#666", marginTop: 2 }}>
+                Normally open Mon–Sat, 10:00 AM – 8:00 PM IST. Flip this switch during Durga Puja, local bandhs, or unplanned closures.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const next = { ...form, holidayClosed: !form.holidayClosed };
+                setForm(next);
+                onSave(next);
+              }}
+              style={{
+                background: form.holidayClosed ? "#16a34a" : RED,
+                color: "#fff",
+                border: "none",
+                padding: "9px 18px",
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: "pointer",
+                fontFamily: "inherit",
+              }}>
+              {form.holidayClosed ? "🟢 Re-open Store Now" : "🔴 Close Shutter Today"}
+            </button>
+          </div>
+          <label style={lbl}>Closure / Holiday Message (shown on storefront banner & hours)</label>
+          <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+            <input
+              value={form.holidayReason || ""}
+              onChange={e => setForm(f => ({ ...f, holidayReason: e.target.value }))}
+              placeholder="e.g. Closed today for Durga Puja · Re-opens tomorrow 10 AM"
+              style={inp}
+            />
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {["Durga Puja Holiday", "Local Bandh / Strike", "Bohag Bihu Holiday", "Stock Audit Today"].map(preset => (
+              <button key={preset} type="button" onClick={() => setForm(f => ({ ...f, holidayReason: preset }))}
+                style={{ background: "#fff", border: "1px solid " + BORDER, color: "#555", padding: "4px 10px", fontSize: 11, cursor: "pointer", fontFamily: "inherit" }}>
+                {preset}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ background: "#fff", border: "1px solid " + BORDER, padding: 22 }}>
+          <div style={{ fontWeight: 700, fontSize: 15, color: NAVY, marginBottom: 4 }}>Store Billing, GSTIN & UPI Settings</div>
+          <div style={{ fontSize: 12, color: "#888", marginBottom: 18 }}>Printed automatically on every Tax Invoice and shown in Checkout UPI payment.</div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
           <div>
@@ -298,6 +351,7 @@ export function StoreSettingsTab({ settings, onSave, saving }) {
           style={{ background: NAVY, color: "#fff", border: "none", padding: "11px 26px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", marginTop: 6 }}>
           {saving ? "Saving..." : "Save Store Settings"}
         </button>
+        </div>
       </div>
 
       <div style={{ background: "#fff", border: "1px solid " + BORDER, padding: 22, textAlign: "center" }}>

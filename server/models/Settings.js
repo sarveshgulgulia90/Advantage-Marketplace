@@ -14,6 +14,8 @@ const settingsSchema = new mongoose.Schema({
   serviceSac:     { type: String, default: "9987" },
   invoicePrefix:  { type: String, default: "ADV" },
   invoiceCounter: { type: Number, default: 0 },
+  holidayClosed:  { type: Boolean, default: false },
+  holidayReason:  { type: String, default: "" },
 }, { timestamps: true });
 
 module.exports = mongoose.models.Settings || mongoose.model("Settings", settingsSchema);

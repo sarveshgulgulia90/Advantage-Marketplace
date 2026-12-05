@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import InvoiceModal from "./components/InvoiceModal";
 import { OrdersTab, InvoicesTab, StoreSettingsTab, PurchasesTab } from "./components/AdminTabs";
+import { getStoreStatus } from "./utils/storeStatus";
 
 const NAVY = "#0B1F5E";
 const RED  = "#CC1A1A";
@@ -1092,10 +1093,12 @@ export default function Admin({defaultProducts,onExit}){
       if(!res.ok)throw new Error(d.error||"Failed");
       setStoreSettings(d);
       localStorage.setItem("advantage_store_settings",JSON.stringify(d));
-      showToast("Store settings saved");
+      window.dispatchEvent(new Event("storage"));
+      showToast(d.holidayClosed?"Shutter marked CLOSED TODAY":"Store settings saved");
     }catch{
       setStoreSettings(formObj);
       localStorage.setItem("advantage_store_settings",JSON.stringify(formObj));
+      window.dispatchEvent(new Event("storage"));
       showToast("Settings saved locally");
     }
     setSettingsSaving(false);
@@ -1519,6 +1522,22 @@ export default function Admin({defaultProducts,onExit}){
           </div>
         </div>
         <div style={{display:"flex",gap:10,alignItems:"center"}}>
+          {(()=>{
+            const st=getStoreStatus(storeSettings);
+            return(
+              <button
+                onClick={()=>saveSettings({...storeSettings,holidayClosed:!storeSettings.holidayClosed,holidayReason:storeSettings.holidayReason||(!storeSettings.holidayClosed?"Holiday / Closed Today":"")})}
+                title="Click to toggle Holiday Shutter status"
+                style={{
+                  background:st.isHoliday?"rgba(239,68,68,.25)":"rgba(34,197,94,.2)",
+                  color:st.isHoliday?"#fecaca":"#86efac",
+                  border:"1px solid "+(st.isHoliday?"rgba(252,165,165,.45)":"rgba(134,239,172,.4)"),
+                  padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",borderRadius:20
+                }}>
+                {st.dot} {st.isHoliday?"Holiday Closed (Click to Re-open)":st.shortLabel}
+              </button>
+            );
+          })()}
           <span style={{fontSize:11,color:"rgba(255,255,255,.35)"}}>{products.length} products</span>
           <button onClick={onExit} style={{background:"none",border:"1px solid rgba(255,255,255,.2)",color:"rgba(255,255,255,.7)",padding:"6px 14px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit",letterSpacing:".04em"}}>View Website</button>
           <button onClick={()=>{setAuthed(false);setAdminToken("");setPw("");}} style={{background:"none",border:"none",color:"rgba(255,255,255,.3)",padding:"6px 10px",fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>Logout</button>
