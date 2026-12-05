@@ -2,6 +2,7 @@ require("dotenv").config();
 const express   = require("express");
 const mongoose  = require("mongoose");
 const cors      = require("cors");
+const adminAuth = require("./middleware/auth");
 
 const app  = express();
 const PORT = process.env.PORT || 5000;
@@ -10,17 +11,6 @@ const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "advantage_admin_secret_2025";
 /* ── Middleware ── */
 app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
 app.use(express.json({ limit: "10mb" }));
-
-/* ── Admin auth helper ── */
-function adminAuth(req, res, next){
-  const token = (req.headers["x-admin-token"] || "").trim();
-  if (!token || token !== ADMIN_TOKEN.trim()){
-    console.log("401 — got:", token.slice(0,10), "expected:", ADMIN_TOKEN.trim().slice(0,10));
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-  next();
-}
-
 
 /* ── Debug route ── */
 app.get("/api/debug-token", (req, res) => {
@@ -130,9 +120,9 @@ app.use("/api/components", require("./routes/components"));
 app.use("/api/email",      require("./routes/email"));
 app.use("/api/reviews",    require("./routes/reviews"));
 app.use("/api/auth",       require("./routes/auth"));
-
-try { app.use("/api/auth",   require("./routes/auth"));   } catch(e){ console.warn("auth skipped:", e.message); }
-try { app.use("/api/orders", require("./routes/orders")); } catch(e){ console.warn("orders skipped:", e.message); }
+app.use("/api/orders",     require("./routes/orders"));
+app.use("/api/invoices",   require("./routes/invoices"));
+app.use("/api/settings",   require("./routes/settings"));
 
 /* ── Health check ── */
 app.get("/", (req, res) => res.json({ status: "Advantage API running ✓" }));

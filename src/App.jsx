@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import Admin from "./Admin";
 import PCBuilder from "./PcBuilder";
+import CartDrawer from "./components/CartDrawer";
+import GoogleReviewsSection from "./components/GoogleReviewsSection";
 
 const NAVY = "#0B1F5E";
 const RED  = "#CC1A1A";
@@ -381,18 +383,25 @@ function ProductCard({p,onQuote,onView,onCompare,onAddToCart,compareList=[],wish
             )}
             <div style={{fontWeight:800,fontSize:20,color:NAVY}}>{p.price}</div>
           </div>
-          <div style={{display:"flex",gap:8,marginTop:"auto"}}>
-            <button onClick={()=>onView(p)}
-              style={{flex:1,background:"#fff",color:NAVY,border:"1.5px solid "+NAVY,padding:"9px 0",fontSize:12,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:"pointer",fontFamily:"inherit",borderRadius:4,transition:"all .15s"}}
-              onMouseEnter={e=>{e.target.style.background=NAVY;e.target.style.color="#fff";}} onMouseLeave={e=>{e.target.style.background="#fff";e.target.style.color=NAVY;}}>
-              View Details
+          <div style={{display:"flex",flexDirection:"column",gap:7,marginTop:"auto"}}>
+            <button onClick={()=>!outOfStock&&onAddToCart&&onAddToCart(p)} disabled={outOfStock}
+              style={{width:"100%",background:outOfStock?"#cbd5e1":NAVY,color:"#fff",border:"none",padding:"9px 0",fontSize:12,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:outOfStock?"not-allowed":"pointer",fontFamily:"inherit",borderRadius:4,transition:"background .15s"}}
+              onMouseEnter={e=>{if(!outOfStock)e.currentTarget.style.background=RED;}} onMouseLeave={e=>{if(!outOfStock)e.currentTarget.style.background=NAVY;}}>
+              {outOfStock?"Out of Stock":"Add to Cart"}
             </button>
-            <button onClick={()=>window.open("https://wa.me/919435070738?text="+encodeURIComponent("Hi Advantage Silchar, I'm interested in:\n"+p.name+" — "+p.price+"\n\nIs it in stock at Anand Arcade?"),"_blank")}
-              style={{background:"#25D366",color:"#fff",border:"none",padding:"9px 14px",borderRadius:4,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",flexShrink:0,transition:"opacity .15s",boxShadow:"0 2px 8px rgba(37,211,102,0.3)"}}
-              onMouseEnter={e=>e.target.style.opacity=".88"} onMouseLeave={e=>e.target.style.opacity="1"}
-              title="Ask about this product on WhatsApp">
-              WhatsApp
-            </button>
+            <div style={{display:"flex",gap:8}}>
+              <button onClick={()=>onView(p)}
+                style={{flex:1,background:"#fff",color:NAVY,border:"1.5px solid "+NAVY,padding:"8px 0",fontSize:11,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:"pointer",fontFamily:"inherit",borderRadius:4,transition:"all .15s"}}
+                onMouseEnter={e=>{e.currentTarget.style.background=NAVY;e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="#fff";e.currentTarget.style.color=NAVY;}}>
+                View Details
+              </button>
+              <button onClick={()=>window.open("https://wa.me/919435070738?text="+encodeURIComponent("Hi Advantage Silchar, I'm interested in:\n"+p.name+" — "+p.price+"\n\nIs it in stock at Anand Arcade?"),"_blank")}
+                style={{background:"#25D366",color:"#fff",border:"none",padding:"8px 12px",borderRadius:4,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",flexShrink:0,transition:"opacity .15s",boxShadow:"0 2px 8px rgba(37,211,102,0.3)"}}
+                onMouseEnter={e=>e.currentTarget.style.opacity=".88"} onMouseLeave={e=>e.currentTarget.style.opacity="1"}
+                title="Ask about this product on WhatsApp">
+                WhatsApp
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -859,22 +868,37 @@ function AuthModal({onClose,onLogin}){
 
 // ─── MY ACCOUNT MODAL ─────────────────────────────────────────────
 function MyAccountModal({user,onClose,onLogout}){
+  const[accTab,setAccTab]=useState("orders");
   const[enquiries,setEnquiries]=useState([]);
+  const[orders,setOrders]=useState([]);
   const[loading,setLoading]=useState(true);
   const API=import.meta.env.VITE_API_URL||"http://localhost:5000/api";
   useEffect(()=>{
     document.body.style.overflow="hidden";
-    loadMyEnquiries();
+    loadMyData();
     return()=>{document.body.style.overflow="";};
   },[]);
 
-  async function loadMyEnquiries(){
+  async function loadMyData(){
     setLoading(true);
+    const token=localStorage.getItem("advantage_token");
     try{
-      const token=localStorage.getItem("advantage_token");
-      const res=await fetch(API+"/auth/my-enquiries",{headers:{"Authorization":"Bearer "+token}});
-      if(res.ok){const d=await res.json();setEnquiries(Array.isArray(d)?d:[]);}
-    }catch{}
+      const [enqRes,ordRes]=await Promise.all([
+        fetch(API+"/auth/my-enquiries",{headers:{"Authorization":"Bearer "+token}}),
+        fetch(API+"/orders/my",{headers:{"Authorization":"Bearer "+token}})
+      ]);
+      if(enqRes.ok){const d=await enqRes.json();setEnquiries(Array.isArray(d)?d:[]);}
+      let serverOrders=[];
+      if(ordRes.ok){const d=await ordRes.json();if(Array.isArray(d))serverOrders=d;}
+      const localOrders=(()=>{try{return JSON.parse(localStorage.getItem("advantage_local_orders")||"[]");}catch{return[];}})();
+      const userOrders=localOrders.filter(o=>(o.shippingAddress?.email&&user.email&&o.shippingAddress.email.toLowerCase()===user.email.toLowerCase())||(o.shippingAddress?.phone&&user.phone&&o.shippingAddress.phone===user.phone));
+      setOrders([...serverOrders,...userOrders]);
+    }catch{
+      try{
+        const localOrders=JSON.parse(localStorage.getItem("advantage_local_orders")||"[]");
+        setOrders(localOrders);
+      }catch{}
+    }
     setLoading(false);
   }
 
@@ -887,7 +911,7 @@ function MyAccountModal({user,onClose,onLogout}){
 
   return(
     <div onClick={e=>e.target===e.currentTarget&&onClose()} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.55)",zIndex:2000,display:"flex",alignItems:"center",justifyContent:"center",padding:20,overflowY:"auto"}}>
-      <div style={{background:"#fff",width:"100%",maxWidth:560,maxHeight:"90vh",display:"flex",flexDirection:"column"}}>
+      <div style={{background:"#fff",width:"100%",maxWidth:580,maxHeight:"90vh",display:"flex",flexDirection:"column"}}>
         <div style={{background:NAVY,padding:"18px 24px",display:"flex",justifyContent:"space-between",alignItems:"center",flexShrink:0}}>
           <div>
             <div style={{fontWeight:700,fontSize:16,color:"#fff"}}>{user.name}</div>
@@ -898,31 +922,67 @@ function MyAccountModal({user,onClose,onLogout}){
             <button onClick={onClose} style={{background:"none",border:"none",fontSize:22,cursor:"pointer",color:"rgba(255,255,255,.6)",lineHeight:1}}>×</button>
           </div>
         </div>
+        <div style={{display:"flex",borderBottom:"1px solid #dde2f0",padding:"0 24px",background:"#f8fafc",flexShrink:0}}>
+          {[{id:"orders",label:`My Orders (${orders.length})`},{id:"enquiries",label:`My Enquiries (${enquiries.length})`}].map(t=>(
+            <button key={t.id} onClick={()=>setAccTab(t.id)}
+              style={{padding:"12px 16px",background:"none",border:"none",borderBottom:"2px solid "+(accTab===t.id?RED:"transparent"),color:accTab===t.id?NAVY:"#777",fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>
+              {t.label}
+            </button>
+          ))}
+        </div>
         <div style={{flex:1,overflowY:"auto",padding:"20px 24px"}}>
-          <div style={{fontWeight:700,fontSize:14,color:NAVY,marginBottom:14,textTransform:"uppercase",letterSpacing:".06em",fontSize:11}}>My Enquiries</div>
           {loading&&<div style={{textAlign:"center",padding:32,color:"#aaa",fontSize:13}}>Loading...</div>}
-          {!loading&&enquiries.length===0&&(
-            <div style={{textAlign:"center",padding:"32px",background:"#f5f7fa",border:"1px solid #dde2f0"}}>
-              <div style={{fontSize:13,color:"#888",marginBottom:10}}>No enquiries yet.</div>
-              <div style={{fontSize:12,color:"#aaa"}}>When you enquire about products, they'll appear here.</div>
-            </div>
-          )}
-          <div style={{display:"flex",flexDirection:"column",gap:8}}>
-            {enquiries.map(inq=>(
-              <div key={inq._id} style={{background:"#f5f7fa",border:"1px solid #dde2f0",padding:"12px 16px"}}>
-                <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
-                  <span style={{fontSize:11,color:RED,fontWeight:700,textTransform:"uppercase",letterSpacing:".04em"}}>{inq.product}</span>
-                  <span style={{fontSize:11,color:"#aaa"}}>{new Date(inq.createdAt).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})}</span>
-                </div>
-                <div style={{fontSize:12,color:"#555",lineHeight:1.6}}>{inq.message}</div>
-                <div style={{marginTop:6}}>
-                  <span style={{fontSize:10,fontWeight:700,padding:"2px 8px",letterSpacing:".04em",textTransform:"uppercase",background:inq.read?"#f0f2f8":"#fff0f0",color:inq.read?"#888":RED,border:"1px solid "+(inq.read?"#dde2f0":"#fecaca")}}>
-                    {inq.read?"Seen":"Pending"}
-                  </span>
-                </div>
+          {!loading&&accTab==="orders"&&(
+            orders.length===0?(
+              <div style={{textAlign:"center",padding:"32px",background:"#f5f7fa",border:"1px solid #dde2f0"}}>
+                <div style={{fontSize:13,color:"#888",marginBottom:6}}>No orders yet.</div>
+                <div style={{fontSize:12,color:"#aaa"}}>Add products to your Cart to place a store pickup or local delivery order.</div>
               </div>
-            ))}
-          </div>
+            ):(
+              <div style={{display:"flex",flexDirection:"column",gap:10}}>
+                {orders.map((ord,idx)=>(
+                  <div key={ord._id||ord.orderNumber||idx} style={{background:"#f8fafc",border:"1px solid #dde2f0",padding:"14px 16px",borderRadius:6}}>
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
+                      <strong style={{fontSize:13,color:NAVY,fontFamily:"monospace"}}>{ord.orderNumber||"ORDER"}</strong>
+                      <span style={{fontSize:10,fontWeight:700,padding:"2px 8px",background:"#eff6ff",color:NAVY,border:"1px solid #bfdbfe",textTransform:"uppercase"}}>{ord.status||"Pending"}</span>
+                    </div>
+                    <div style={{fontSize:12,color:"#555",marginBottom:6}}>
+                      {(ord.products||[]).map(p=>`${p.name} × ${p.quantity}`).join(", ")}
+                    </div>
+                    <div style={{display:"flex",justifyContent:"space-between",fontSize:12,color:"#666"}}>
+                      <span>{ord.fulfillmentType} · {ord.paymentMethod}</span>
+                      <strong style={{color:NAVY}}>₹{Number(ord.totalAmount||0).toLocaleString("en-IN")}</strong>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          )}
+          {!loading&&accTab==="enquiries"&&(
+            enquiries.length===0?(
+              <div style={{textAlign:"center",padding:"32px",background:"#f5f7fa",border:"1px solid #dde2f0"}}>
+                <div style={{fontSize:13,color:"#888",marginBottom:10}}>No enquiries yet.</div>
+                <div style={{fontSize:12,color:"#aaa"}}>When you enquire about products, they'll appear here.</div>
+              </div>
+            ):(
+              <div style={{display:"flex",flexDirection:"column",gap:8}}>
+                {enquiries.map(inq=>(
+                  <div key={inq._id} style={{background:"#f5f7fa",border:"1px solid #dde2f0",padding:"12px 16px"}}>
+                    <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
+                      <span style={{fontSize:11,color:RED,fontWeight:700,textTransform:"uppercase",letterSpacing:".04em"}}>{inq.product}</span>
+                      <span style={{fontSize:11,color:"#aaa"}}>{new Date(inq.createdAt).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})}</span>
+                    </div>
+                    <div style={{fontSize:12,color:"#555",lineHeight:1.6}}>{inq.message}</div>
+                    <div style={{marginTop:6}}>
+                      <span style={{fontSize:10,fontWeight:700,padding:"2px 8px",letterSpacing:".04em",textTransform:"uppercase",background:inq.read?"#f0f2f8":"#fff0f0",color:inq.read?"#888":RED,border:"1px solid "+(inq.read?"#dde2f0":"#fecaca")}}>
+                        {inq.read?"Seen":"Pending"}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          )}
         </div>
       </div>
     </div>
@@ -1616,7 +1676,7 @@ function ReviewsSection({productName}){
 }
 
 // ─── PRODUCT PAGE ──────────────────────────────────────────────────
-function ProductPage({p,onBack,onQuote,onViewRelated}){
+function ProductPage({p,onBack,onQuote,onViewRelated,onAddToCart}){
   useEffect(()=>{window.scrollTo({top:0,behavior:"smooth"});},[p.id]);
   const related=(()=>{
     // Same brand first (match brand in name), then same category, exclude current
@@ -1683,6 +1743,10 @@ function ProductPage({p,onBack,onQuote,onViewRelated}){
             <div style={{fontSize:42,fontWeight:800,color:NAVY,letterSpacing:"-.02em",lineHeight:1,marginBottom:6}}>{p.price}</div>
             <div style={{fontSize:13,color:"#888",marginBottom:28}}>Walk in or call us to check current availability and get the best price.</div>
             <div style={{display:"flex",gap:12,marginBottom:32,flexWrap:"wrap"}}>
+              <button onClick={()=>p.inStock!==false&&onAddToCart&&onAddToCart(p)} disabled={p.inStock===false}
+                style={{flex:1,minWidth:150,background:p.inStock===false?"#ccc":RED,color:"#fff",border:"none",padding:"14px 0",fontSize:14,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:p.inStock===false?"not-allowed":"pointer",fontFamily:"inherit",transition:"background .15s"}}>
+                {p.inStock===false?"Out of Stock":"Add to Cart"}
+              </button>
               <button onClick={()=>onQuote(p)}
                 style={{flex:1,minWidth:150,background:NAVY,color:"#fff",border:"none",padding:"14px 0",fontSize:14,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:"pointer",fontFamily:"inherit",transition:"background .15s"}}
                 onMouseEnter={e=>e.target.style.background=RED} onMouseLeave={e=>e.target.style.background=NAVY}>
@@ -1907,6 +1971,8 @@ export default function App(){
   const[serviceTrackerOpen,setServiceTrackerOpen]=useState(false);
   const[bulkQuoteOpen,setBulkQuoteOpen]=useState(false);
   const[wishlistOpen,setWishlistOpen]=useState(false);
+  const[cartOpen,setCartOpen]=useState(false);
+  const[cartToast,setCartToast]=useState("");
   const[authOpen,setAuthOpen]=useState(false);
   const[accountOpen,setAccountOpen]=useState(false);
   const[currentUser,setCurrentUser]=useState(()=>{
@@ -1915,12 +1981,64 @@ export default function App(){
   const[pwaPrompt,setPwaPrompt]=useState(null);
   const[pwaInstalled,setPwaInstalled]=useState(false);
 
+  const[cart,setCart]=useState(()=>{
+    try{const s=localStorage.getItem("advantage_cart");return s?JSON.parse(s):[];}catch{return[];}
+  });
   const[wishlist,setWishlist]=useState(()=>{
     try{const s=localStorage.getItem("advantage_wishlist");return s?JSON.parse(s):[];}catch{return[];}
   });
   const[recentlyViewed,setRecentlyViewed]=useState(()=>{
     try{const s=localStorage.getItem("advantage_recent");return s?JSON.parse(s):[];}catch{return[];}
   });
+
+  function persistCart(next){
+    setCart(next);
+    try{localStorage.setItem("advantage_cart",JSON.stringify(next));}catch{}
+  }
+
+  function addToCart(p){
+    const existing=cart.find(c=>c.id===p.id);
+    const next=existing
+      ? cart.map(c=>c.id===p.id?{...c,qty:(c.qty||1)+1}:c)
+      : [...cart,{id:p.id,_id:p._id,name:p.name,cat:p.cat,price:p.price,icon:p.icon,image:p.image,specs:p.specs,qty:1}];
+    persistCart(next);
+    setCartToast(p.name+" added to cart");
+    setTimeout(()=>setCartToast(""),2400);
+  }
+
+  function updateCartQty(id,delta){
+    const next=cart.map(c=>c.id===id?{...c,qty:Math.max(1,(c.qty||1)+delta)}:c);
+    persistCart(next);
+  }
+
+  function removeFromCart(id){
+    persistCart(cart.filter(c=>c.id!==id));
+  }
+
+  function clearCart(){
+    persistCart([]);
+  }
+
+  function handleOrderPlaced(order,updatedProducts=[],orderedCart=[]){
+    try{
+      const stored=localStorage.getItem("advantage_products");
+      const base=stored?JSON.parse(stored):PRODUCTS;
+      const next=base.map(prod=>{
+        const srvMatch=(updatedProducts||[]).find(u=>u.name&&prod.name&&u.name.toLowerCase()===prod.name.toLowerCase());
+        if(srvMatch){
+          return{...prod,quantity:srvMatch.quantity,inStock:srvMatch.inStock};
+        }
+        const ordered=orderedCart.find(c=>c.id===prod.id||c.name===prod.name);
+        if(ordered&&prod.quantity!==undefined&&prod.quantity!==null&&prod.quantity!==""){
+          const q=Math.max(0,Number(prod.quantity)-(ordered.qty||1));
+          return{...prod,quantity:String(q),inStock:q>0};
+        }
+        return prod;
+      });
+      localStorage.setItem("advantage_products",JSON.stringify(next));
+      window.dispatchEvent(new Event("storage"));
+    }catch{}
+  }
 
   function toggleWishlist(p){
     setWishlist(prev=>{
@@ -2273,6 +2391,9 @@ export default function App(){
             <button className="nav-icon-btn" onClick={()=>setWishlistOpen(true)} style={{fontSize:12,fontWeight:600,position:"relative"}}>
               Wishlist{wishlist.length>0&&<span style={{position:"absolute",top:-4,right:-6,background:RED,color:"#fff",borderRadius:"50%",width:16,height:16,fontSize:9,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center"}}>{wishlist.length}</span>}
             </button>
+            <button className="nav-icon-btn" onClick={()=>setCartOpen(true)} style={{fontSize:12,fontWeight:700,position:"relative",color:NAVY}}>
+              🛒 Cart{cart.length>0&&<span style={{position:"absolute",top:-4,right:-6,background:RED,color:"#fff",borderRadius:"50%",minWidth:17,height:17,padding:"0 4px",fontSize:9,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center"}}>{cart.reduce((s,c)=>s+(c.qty||1),0)}</span>}
+            </button>
             <button onClick={()=>{setPcBuilderOpen(true);setActiveMenu(null);}}
               style={{background:"none",border:"1.5px solid "+NAVY,color:NAVY,padding:"7px 14px",fontSize:12,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",fontFamily:"inherit",transition:"all .15s"}}
               onMouseEnter={e=>{e.currentTarget.style.background=NAVY;e.currentTarget.style.color="#fff";}}
@@ -2378,7 +2499,7 @@ export default function App(){
       {mobileMenuOpen&&<div onClick={()=>setMobileMenuOpen(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.45)",zIndex:1099}}/>}
 
       {selectedProduct ? (
-        <ProductPage p={selectedProduct} onBack={()=>{setSelectedProduct(null);window.scrollTo({top:0});}} onQuote={setModal} onViewRelated={p=>{setSelectedProduct(p);window.scrollTo({top:0});}}/>
+        <ProductPage p={selectedProduct} onBack={()=>{setSelectedProduct(null);window.scrollTo({top:0});}} onQuote={setModal} onAddToCart={addToCart} onViewRelated={p=>{setSelectedProduct(p);window.scrollTo({top:0});}}/>
       ) : (
         <>
           {/* HERO */}
@@ -2526,7 +2647,7 @@ export default function App(){
             </div>
           ):(
             <div className="product-grid">
-              {displayed.map((p,i)=><ProductCard key={p.id} p={p} onQuote={setModal} onView={p=>{setSelectedProduct(p);addRecentlyViewed(p);}} onCompare={handleCompare} compareList={compareList} wishlist={wishlist} onWishlist={toggleWishlist} delay={i*.04}/>)}
+              {displayed.map((p,i)=><ProductCard key={p.id} p={p} onQuote={setModal} onAddToCart={addToCart} onView={p=>{setSelectedProduct(p);addRecentlyViewed(p);}} onCompare={handleCompare} compareList={compareList} wishlist={wishlist} onWishlist={toggleWishlist} delay={i*.04}/>)}
             </div>
           )}
         </div>
@@ -2718,6 +2839,9 @@ export default function App(){
         </div>
       )}
 
+      {/* GOOGLE REVIEWS & SILCHAR TESTIMONIALS */}
+      <GoogleReviewsSection mapsLink={STORE_MAPS_LINK}/>
+
       {/* BULK QUOTE */}
       <div style={{background:"#0B1F5E",borderTop:"3px solid "+RED}}>
         <div style={{maxWidth:1340,margin:"0 auto",padding:"48px 32px",display:"grid",gridTemplateColumns:"1fr auto",gap:32,alignItems:"center"}}>
@@ -2858,6 +2982,23 @@ export default function App(){
       {bulkQuoteOpen&&<BulkQuoteModal onClose={()=>setBulkQuoteOpen(false)}/>}
       {authOpen&&<AuthModal onClose={()=>setAuthOpen(false)} onLogin={u=>{setCurrentUser(u);setAuthOpen(false);}}/>}
       {accountOpen&&currentUser&&<MyAccountModal user={currentUser} onClose={()=>setAccountOpen(false)} onLogout={()=>setCurrentUser(null)}/>}
+      <CartDrawer
+        open={cartOpen}
+        onClose={()=>setCartOpen(false)}
+        cart={cart}
+        onUpdateQty={updateCartQty}
+        onRemove={removeFromCart}
+        onClear={clearCart}
+        currentUser={currentUser}
+        onOrderPlaced={handleOrderPlaced}
+        storeAddress={STORE_ADDRESS}
+      />
+      {cartToast&&(
+        <div onClick={()=>{setCartToast("");setCartOpen(true);}} style={{position:"fixed",bottom:24,left:24,zIndex:1150,background:NAVY,color:"#fff",padding:"12px 20px",borderRadius:6,boxShadow:"0 8px 24px rgba(11,31,94,.28)",display:"flex",alignItems:"center",gap:12,cursor:"pointer",fontSize:13,fontWeight:600,borderLeft:"4px solid #25D366"}}>
+          <span>🛒 {cartToast}</span>
+          <span style={{color:"#4ade80",fontWeight:700,textDecoration:"underline"}}>View Cart</span>
+        </div>
+      )}
     </>
   );
 }

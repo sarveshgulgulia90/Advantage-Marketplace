@@ -1,13 +1,13 @@
 import { useState, useEffect } from "react";
+import InvoiceModal from "./components/InvoiceModal";
+import { OrdersTab, InvoicesTab, StoreSettingsTab } from "./components/AdminTabs";
 
 const NAVY = "#0B1F5E";
 const RED  = "#CC1A1A";
 const GREY = "#f5f6f8";
 const BORDER = "#e2e4ea";
 
-const API  = import.meta.env.VITE_API_URL    || "http://localhost:5000/api";
-const BTKN = import.meta.env.VITE_ADMIN_TOKEN || "advantage_admin_secret_2025";
-const ADMIN_PASSWORD = import.meta.env.VITE_ADMIN_PASSWORD || "advantage1995";
+const API  = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 const STORE_ADDRESS = "Anand Arcade, Hospital Rd, opposite Civil Hospital, Bilpar, Kanakpur, Silchar, Kanakpur Part-II, Assam 788001";
 const STORAGE_KEY = "advantage_products";
 
@@ -275,12 +275,12 @@ function AddNoteBtn({job,onAddNote}){
 }
 
 /* ─── Seed Banner ────────────────────────────────────────────────── */
-function SeedBanner({products}){
+function SeedBanner({products,adminHeaders}){
   const[status,setStatus]=useState(null);
   async function seed(){
     setStatus("loading");
     try{
-      const res=await fetch(API+"/products/seed",{method:"POST",headers:{"Content-Type":"application/json","x-admin-token":BTKN},body:JSON.stringify(products)});
+      const res=await fetch(API+"/products/seed",{method:"POST",headers:{"Content-Type":"application/json",...adminHeaders()},body:JSON.stringify(products)});
       const d=await res.json();
       setStatus(res.ok?"done":d.error?.includes("already")?"exists":"error");
     }catch{setStatus("error");}
@@ -303,482 +303,6 @@ function SeedBanner({products}){
     </div>
   );
 }
-
-/* ─── Invoice Helpers ────────────────────────────────────────────── */
-function parsePriceNumber(val){
-  if(val===null||val===undefined||val==="")return"";
-  const num=parseFloat(String(val).replace(/[^0-9.]/g,""));
-  return Number.isFinite(num)?num:"";
-}
-
-function buildCatalogLookup(products=[],pcPrices={}){
-  const list=[];
-  const seen=new Set();
-  for(const p of products){
-    const rate=parsePriceNumber(p.price);
-    if(p.name&&rate!==""&&!seen.has(p.name.toLowerCase())){
-      seen.add(p.name.toLowerCase());
-      list.push({name:p.name,rate});
-    }
-  }
-  for(const [cat,items] of Object.entries(pcPrices||{})){
-    if(!Array.isArray(items))continue;
-    for(const c of items){
-      const rate=parsePriceNumber(c.price);
-      if(c.name&&rate!==""){
-        const label=`${cat}: ${c.name}`;
-        if(!seen.has(c.name.toLowerCase())){seen.add(c.name.toLowerCase());list.push({name:c.name,rate});}
-        if(!seen.has(label.toLowerCase())){seen.add(label.toLowerCase());list.push({name:label,rate});}
-      }
-    }
-  }
-  return list;
-}
-
-function buildInitialInvoiceItems(inq,products=[],pcPrices={}){
-  const msg=inq?.message||"";
-  const prodName=(inq?.product||"").trim();
-
-  // 1. Parse multi-line itemized requests such as Custom PC Builds ("GPU: RTX 4060 Ti (Rs.45,000)")
-  const parsedLines=[];
-  for(const rawLine of msg.split(/\r?\n/)){
-    const line=rawLine.trim();
-    if(!line||/^(estimated\s+total|total)\s*:/i.test(line))continue;
-    const m=line.match(/^(.+?)\s*\(\s*(?:(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d+)?)|(Free|Included))\s*\)\s*$/i);
-    if(m){
-      const desc=m[1].trim();
-      const rate=m[3]?0:parsePriceNumber(m[2]);
-      if(desc&&rate!==""){
-        parsedLines.push({desc,qty:1,rate:String(rate),amount:Number(rate).toFixed(2)});
-      }
-    }
-  }
-  if(parsedLines.length>0)return parsedLines;
-
-  // 2. Explicit estimatedCost (e.g. Service / Repair jobs)
-  if(inq?.estimatedCost!==undefined&&inq?.estimatedCost!==null&&inq?.estimatedCost!==""){
-    const rate=parsePriceNumber(inq.estimatedCost);
-    if(rate!==""){
-      return[{desc:prodName||"Service",qty:1,rate:String(rate),amount:Number(rate).toFixed(2)}];
-    }
-  }
-
-  // 3. Match product or component price from catalog
-  const norm=s=>s.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-  const targetNorm=norm(prodName);
-  if(targetNorm){
-    const catalog=buildCatalogLookup(products,pcPrices);
-    const matched=
-      catalog.find(c=>norm(c.name)===targetNorm)||
-      catalog.find(c=>targetNorm.includes(norm(c.name))||(targetNorm.length>=8&&norm(c.name).includes(targetNorm)));
-    if(matched){
-      return[{desc:prodName||matched.name,qty:1,rate:String(matched.rate),amount:Number(matched.rate).toFixed(2)}];
-    }
-  }
-
-  return[{desc:prodName,qty:1,rate:"",amount:""}];
-}
-
-/* ─── Invoice Modal ──────────────────────────────────────────────── */
-function InvoiceModal({inq,products=[],pcPrices={},onClose}){
-  const NAVY="#0B1F5E",RED="#CC1A1A",BORDER="#e2e4ea";
-  const API=import.meta.env.VITE_API_URL||"http://localhost:5000/api";
-  const BTKN=import.meta.env.VITE_ADMIN_TOKEN||"advantage_admin_secret_2025";
-  const catalog=buildCatalogLookup(products,pcPrices);
-  const[items,setItems]=useState(()=>buildInitialInvoiceItems(inq,products,pcPrices));
-  const[invNo]=useState("INV-"+Date.now().toString().slice(-6));
-  const[date]=useState(new Date().toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"}));
-  const[notes,setNotes]=useState("Thank you for your business. Payment due on receipt.");
-  const[gst,setGst]=useState(true);
-  const[emailTo,setEmailTo]=useState(inq.email||"");
-  const[emailStatus,setEmailStatus]=useState("");
-  const[emailSending,setEmailSending]=useState(false);
-
-  async function sendEmail(){
-    if(!emailTo){setEmailStatus("Enter customer email first");return;}
-    setEmailSending(true);setEmailStatus("");
-    try{
-      const res=await fetch(API+"/email/invoice",{
-        method:"POST",
-        headers:{"Content-Type":"application/json","x-admin-token":BTKN},
-        body:JSON.stringify({to:emailTo,customerName:inq.name,phone:inq.phone,invNo,date,items,subtotal,cgstAmt,sgstAmt,gstAmt,total,gst,notes})
-      });
-      const d=await res.json();
-      if(!res.ok)throw new Error(d.error||"Failed");
-      setEmailStatus("Sent to "+emailTo);
-    }catch(e){setEmailStatus("Error: "+e.message);}
-    setEmailSending(false);
-  }
-
-  function updateItem(i,field,val){
-    setItems(prev=>{
-      const updated=[...prev];
-      updated[i]={...updated[i],[field]:val};
-      if(field==="desc"){
-        const match=catalog.find(c=>c.name.toLowerCase()===val.trim().toLowerCase());
-        if(match){
-          updated[i].rate=String(match.rate);
-          const qty=parseFloat(updated[i].qty)||1;
-          updated[i].qty=qty;
-          updated[i].amount=(qty*match.rate).toFixed(2);
-        }
-      }else if(field==="qty"||field==="rate"){
-        const qty=parseFloat(updated[i].qty)||0;
-        const rate=parseFloat(updated[i].rate)||0;
-        updated[i].amount=(qty*rate).toFixed(2);
-      }
-      return updated;
-    });
-  }
-
-  function addItem(){setItems(prev=>[...prev,{desc:"",qty:1,rate:"",amount:""}]);}
-  function removeItem(i){setItems(prev=>prev.filter((_,idx)=>idx!==i));}
-
-  const subtotal=items.reduce((s,it)=>s+(parseFloat(it.amount)||0),0);
-  const cgstAmt=gst?Math.round(subtotal*0.09*100)/100:0;
-  const sgstAmt=gst?Math.round(subtotal*0.09*100)/100:0;
-  const gstAmt=cgstAmt+sgstAmt;
-  const total=subtotal+gstAmt;
-  const fmtMoney=v=>v.toLocaleString("en-IN",v%1===0?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2});
-  const subtotalDisplay=fmtMoney(subtotal);
-  const totalDisplay=fmtMoney(total);
-
-  function printInvoice(){
-    const rows=items.map((it,i)=>`
-      <tr>
-        <td style="padding:8px 12px;border:1px solid #ddd;text-align:center;">${i+1}</td>
-        <td style="padding:8px 12px;border:1px solid #ddd;">${it.desc}</td>
-        <td style="padding:8px 12px;border:1px solid #ddd;text-align:center;">${it.qty}</td>
-        <td style="padding:8px 12px;border:1px solid #ddd;text-align:center;">Nos</td>
-        <td style="padding:8px 12px;border:1px solid #ddd;text-align:right;">Rs.${parseFloat(it.rate||0).toLocaleString("en-IN")}</td>
-        <td style="padding:8px 12px;border:1px solid #ddd;text-align:right;font-weight:600;">Rs.${parseFloat(it.amount||0).toLocaleString("en-IN")}</td>
-      </tr>`
-    ).join("");
-
-    const cgst=cgstAmt.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
-    const sgst=sgstAmt.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
-
-    // Amount in words
-    function toWords(n){
-      const ones=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
-      const tens=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
-      if(n===0)return"Zero";
-      if(n<20)return ones[n];
-      if(n<100)return tens[Math.floor(n/10)]+(n%10?" "+ones[n%10]:"");
-      if(n<1000)return ones[Math.floor(n/100)]+" Hundred"+(n%100?" "+toWords(n%100):"");
-      if(n<100000)return toWords(Math.floor(n/1000))+" Thousand"+(n%1000?" "+toWords(n%1000):"");
-      if(n<10000000)return toWords(Math.floor(n/100000))+" Lakh"+(n%100000?" "+toWords(n%100000):"");
-      return toWords(Math.floor(n/10000000))+" Crore"+(n%10000000?" "+toWords(n%10000000):"");
-    }
-    const totalWords=toWords(Math.floor(total))+" Rupees Only";
-
-    const html=`<!DOCTYPE html>
-<html>
-<head>
-<meta charset="UTF-8"/>
-<title>Invoice ${invNo}</title>
-<style>
-  *{box-sizing:border-box;margin:0;padding:0;}
-  body{font-family:Arial,sans-serif;font-size:12px;color:#111;background:#fff;}
-  .page{max-width:800px;margin:0 auto;padding:20px;border:2px solid #0B1F5E;}
-  .header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0B1F5E;padding-bottom:14px;margin-bottom:14px;}
-  .company-name{font-size:24px;font-weight:900;color:#0B1F5E;letter-spacing:-.01em;}
-  .company-name span{color:#CC1A1A;}
-  .company-info{font-size:11px;color:#444;margin-top:5px;line-height:1.7;}
-  .inv-label{font-size:18px;font-weight:900;color:#CC1A1A;letter-spacing:.08em;text-align:right;}
-  .inv-meta{text-align:right;font-size:11px;color:#555;margin-top:4px;line-height:1.8;}
-  .inv-meta strong{color:#111;}
-  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid #ddd;margin-bottom:14px;}
-  .box{padding:10px 14px;}
-  .box-label{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#888;margin-bottom:4px;}
-  .box-val{font-size:13px;font-weight:700;color:#0B1F5E;}
-  .box-sub{font-size:11px;color:#555;margin-top:2px;line-height:1.6;}
-  .box-right{border-left:1px solid #ddd;}
-  table.items{width:100%;border-collapse:collapse;margin-bottom:0;}
-  table.items th{background:#0B1F5E;color:#fff;padding:8px 12px;font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;border:1px solid #0B1F5E;}
-  table.items td{padding:8px 12px;border:1px solid #ddd;font-size:12px;}
-  .totals-section{display:flex;justify-content:space-between;border:1px solid #ddd;border-top:none;}
-  .amount-words{padding:10px 14px;flex:1;border-right:1px solid #ddd;}
-  .amount-words .aw-label{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#888;margin-bottom:4px;}
-  .amount-words .aw-val{font-size:12px;font-weight:700;color:#0B1F5E;}
-  .totals-table{width:260px;flex-shrink:0;}
-  .totals-table table{width:100%;border-collapse:collapse;}
-  .totals-table td{padding:7px 14px;border-bottom:1px solid #ddd;font-size:12px;}
-  .totals-table td:last-child{text-align:right;font-weight:600;}
-  .grand-total td{background:#0B1F5E!important;color:#fff!important;font-weight:900!important;font-size:14px!important;border:none!important;}
-  .footer-box{margin-top:14px;display:grid;grid-template-columns:1fr 1fr;border:1px solid #ddd;}
-  .terms{padding:10px 14px;border-right:1px solid #ddd;}
-  .terms .t-label{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#888;margin-bottom:6px;}
-  .terms ul{padding-left:14px;font-size:11px;color:#555;line-height:1.8;}
-  .sign-box{padding:10px 14px;display:flex;flex-direction:column;justify-content:space-between;}
-  .sign-box .s-label{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#888;}
-  .sign-box .s-name{font-size:12px;font-weight:700;color:#0B1F5E;margin-top:4px;}
-  .sign-line{border-top:1px solid #333;margin-top:32px;padding-top:4px;font-size:10px;color:#888;}
-  @media print{
-    body{padding:0;}
-    .page{border:2px solid #0B1F5E;max-width:100%;}
-    button{display:none!important;}
-  }
-</style>
-</head>
-<body>
-<div class="page">
-
-  <!-- Header -->
-  <div class="header">
-    <div>
-      <div class="company-name">AD<span>V</span>ANTAGE <span style="font-size:15px;font-weight:700;color:#666;">SILCHAR</span></div>
-      <div class="company-info">
-        ${STORE_ADDRESS}<br/>
-        Phone: 03842-230952 / 9435070738 &nbsp;|&nbsp; Email: advantage.it@gmail.com<br/>
-        ${gst?'GSTIN: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (Enter GSTIN)':''}
-      </div>
-    </div>
-    <div>
-      <div class="inv-label">${gst?"TAX INVOICE":"INVOICE"}</div>
-      <div class="inv-meta">
-        Invoice No: <strong>${invNo}</strong><br/>
-        Date: <strong>${date}</strong><br/>
-        ${gst?"<br/>Supply Type: <strong>Intra-State</strong>":""}
-      </div>
-    </div>
-  </div>
-
-  <!-- Bill To / Ship To -->
-  <div class="two-col">
-    <div class="box">
-      <div class="box-label">Bill To</div>
-      <div class="box-val">${inq.name}</div>
-      <div class="box-sub">
-        Phone: ${inq.phone}<br/>
-        ${inq.email?"Email: "+inq.email+"<br/>":""}
-        Silchar, Assam
-      </div>
-    </div>
-    <div class="box box-right">
-      <div class="box-label">Payment Details</div>
-      <div class="box-sub">
-        Payment Mode: Cash / UPI / Card<br/>
-        Payment Status: <strong style="color:#16a34a;">Due on Receipt</strong>
-      </div>
-    </div>
-  </div>
-
-  <!-- Items Table -->
-  <table class="items">
-    <thead>
-      <tr>
-        <th style="width:5%;">#</th>
-        <th style="width:40%;text-align:left;">Description of Goods / Services</th>
-        <th style="width:8%;">Qty</th>
-        <th style="width:8%;">Unit</th>
-        <th style="width:18%;text-align:right;">Rate (Rs.)</th>
-        <th style="width:18%;text-align:right;">Amount (Rs.)</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rows}
-      <!-- Empty rows for spacing -->
-      ${items.length<5?Array(5-items.length).fill('<tr><td style="padding:8px 12px;border:1px solid #ddd;">&nbsp;</td><td style="border:1px solid #ddd;"></td><td style="border:1px solid #ddd;"></td><td style="border:1px solid #ddd;"></td><td style="border:1px solid #ddd;"></td><td style="border:1px solid #ddd;"></td></tr>').join(""):""}
-    </tbody>
-${gst?"<tfoot><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px 12px;border:1px solid #ddd;font-weight:600;text-align:right;'>Taxable Amount</td><td style='padding:8px 12px;border:1px solid #ddd;text-align:right;font-weight:600;'>Rs."+subtotalDisplay+"</td></tr><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>CGST @ 9%</td><td style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>Rs."+cgst+"</td></tr><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>SGST @ 9%</td><td style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>Rs."+sgst+"</td></tr></tfoot>":""}
-  </table>
-
-  <!-- Total + Amount in Words -->
-  <div class="totals-section">
-    <div class="amount-words">
-      <div class="aw-label">Amount in Words</div>
-      <div class="aw-val">${totalWords}</div>
-      ${notes?"<div style='margin-top:10px;font-size:11px;color:#555;'><strong>Notes:</strong> "+notes+"</div>":""}
-    </div>
-    <div class="totals-table">
-      <table>
-        <tr><td>Sub Total</td><td>Rs.${subtotalDisplay}</td></tr>
-        ${gst?"<tr><td>CGST (9%)</td><td>Rs."+cgst+"</td></tr><tr><td>SGST (9%)</td><td>Rs."+sgst+"</td></tr>":""}
-        <tr class="grand-total"><td colspan="2" style="padding:10px 14px;"><table style="width:100%;border:none;"><tr><td style="padding:0;border:none;color:#fff;font-weight:900;font-size:14px;">GRAND TOTAL</td><td style="padding:0;border:none;color:#fff;font-weight:900;font-size:14px;text-align:right;">Rs.${totalDisplay}</td></tr></table></td></tr>
-      </table>
-    </div>
-  </div>
-
-  <!-- Terms + Signature -->
-  <div class="footer-box">
-    <div class="terms">
-      <div class="t-label">Terms & Conditions</div>
-      <ul>
-        <li>All disputes subject to Silchar jurisdiction only.</li>
-        <li>Goods once sold will not be taken back.</li>
-        <li>Warranty as per manufacturer's terms.</li>
-        <li>Payment due on receipt of invoice.</li>
-      </ul>
-    </div>
-    <div class="sign-box">
-      <div>
-        <div class="s-label">For Advantage Silchar</div>
-        <div class="sign-line">Authorised Signature</div>
-      </div>
-      <div>
-        <div class="s-label">Customer Acknowledgement</div>
-        <div class="sign-line">Received in good condition</div>
-      </div>
-    </div>
-  </div>
-
-  <div style="text-align:center;margin-top:12px;font-size:10px;color:#aaa;">
-    This is a computer-generated invoice. Thank you for shopping at Advantage Silchar.
-  </div>
-
-</div>
-<br/>
-<button onclick="window.print()" style="display:block;margin:16px auto;background:#0B1F5E;color:#fff;border:none;padding:11px 32px;font-size:13px;cursor:pointer;font-family:Arial;font-weight:700;">Print / Save as PDF</button>
-</body>
-</html>`;
-
-    const w=window.open("","_blank");
-    w.document.write(html);
-    w.document.close();
-    setTimeout(()=>w.print(),600);
-  }
-
-  const inp={border:"1px solid "+BORDER,padding:"7px 10px",fontSize:12,fontFamily:"inherit",outline:"none",width:"100%",color:"#111",background:"#fff"};
-
-  return(
-    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",zIndex:3000,display:"flex",alignItems:"flex-start",justifyContent:"center",overflowY:"auto",padding:"20px 0"}}>
-      <div style={{background:"#fff",width:"100%",maxWidth:760,margin:"0 auto"}}>
-
-        {/* Header */}
-        <div style={{background:NAVY,padding:"18px 24px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-          <div>
-            <div style={{fontWeight:800,fontSize:16,color:"#fff",letterSpacing:".02em"}}>Invoice Generator</div>
-            <div style={{fontSize:11,color:"rgba(255,255,255,.5)",marginTop:2}}>{invNo} &nbsp;·&nbsp; {date}</div>
-          </div>
-          <button onClick={onClose} style={{background:"none",border:"1px solid rgba(255,255,255,.2)",color:"rgba(255,255,255,.7)",padding:"6px 14px",fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>Close</button>
-        </div>
-
-        <div style={{padding:"24px"}}>
-
-          {/* Bill To */}
-          <div style={{background:"#f5f7fa",border:"1px solid "+BORDER,padding:"14px 18px",marginBottom:20}}>
-            <div style={{fontSize:10,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",color:"#888",marginBottom:6}}>Bill To</div>
-            <div style={{fontWeight:700,fontSize:15,color:NAVY}}>{inq.name}</div>
-            <div style={{fontSize:12,color:"#666",marginTop:2}}>{inq.phone}{inq.email&&" · "+inq.email}</div>
-          </div>
-
-          {/* Line Items */}
-          <div style={{marginBottom:16}}>
-            <div style={{fontSize:10,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",color:"#888",marginBottom:10}}>Items</div>
-            <datalist id="invoice-catalog">
-              {catalog.map(c=><option key={c.name} value={c.name}>{`Rs.${c.rate.toLocaleString("en-IN")}`}</option>)}
-            </datalist>
-            <table style={{width:"100%",borderCollapse:"collapse"}}>
-              <thead>
-                <tr style={{background:NAVY}}>
-                  {["Description","Qty","Rate (Rs.)","Amount (Rs.)",""].map(h=>(
-                    <td key={h} style={{padding:"8px 12px",fontSize:10,fontWeight:700,color:"#fff",letterSpacing:".06em",textTransform:"uppercase",textAlign:h==="Qty"||h==="Rate (Rs.)"||h==="Amount (Rs.)"?"right":"left"}}>{h}</td>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((it,i)=>(
-                  <tr key={i} style={{borderBottom:"1px solid "+BORDER}}>
-                    <td style={{padding:"8px 6px",width:"44%"}}>
-                      <input list="invoice-catalog" value={it.desc} onChange={e=>updateItem(i,"desc",e.target.value)} placeholder="Product / Service description" style={inp} onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
-                    </td>
-                    <td style={{padding:"8px 6px",width:"10%"}}>
-                      <input type="number" value={it.qty} onChange={e=>updateItem(i,"qty",e.target.value)} style={{...inp,textAlign:"right"}} onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
-                    </td>
-                    <td style={{padding:"8px 6px",width:"18%"}}>
-                      <input type="number" value={it.rate} onChange={e=>updateItem(i,"rate",e.target.value)} placeholder="0" style={{...inp,textAlign:"right"}} onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
-                    </td>
-                    <td style={{padding:"8px 6px",width:"18%"}}>
-                      <input value={it.amount!==""?"Rs."+parseFloat(it.amount).toLocaleString("en-IN"):""} readOnly style={{...inp,background:"#f5f7fa",textAlign:"right",color:NAVY,fontWeight:600,cursor:"default"}}/>
-                    </td>
-                    <td style={{padding:"8px 6px",width:"10%",textAlign:"center"}}>
-                      {items.length>1&&<button onClick={()=>removeItem(i)} style={{background:"none",border:"none",color:RED,fontSize:16,cursor:"pointer",fontWeight:700,lineHeight:1}}>×</button>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <button onClick={addItem} style={{marginTop:10,background:"#fff",border:"1px solid "+BORDER,color:NAVY,padding:"7px 16px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>+ Add Line Item</button>
-          </div>
-
-          {/* Totals */}
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:20,marginBottom:16}}>
-            <div style={{flex:1}}>
-              <div style={{fontSize:10,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",color:"#888",marginBottom:6}}>Notes</div>
-              <textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={3} style={{...inp,resize:"vertical",padding:"8px 10px",fontSize:12}}
-                onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
-              <label style={{display:"flex",alignItems:"center",gap:6,marginTop:10,cursor:"pointer",fontSize:12,fontWeight:600,color:NAVY}}>
-                <input type="checkbox" checked={gst} onChange={e=>setGst(e.target.checked)} style={{accentColor:NAVY,width:14,height:14}}/>
-                Apply GST (CGST 9% + SGST 9% = 18%)
-              </label>
-            </div>
-            <div style={{minWidth:260,background:"#f5f7fa",border:"1px solid "+BORDER,padding:"14px 18px"}}>
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"6px 0",borderBottom:"1px solid "+BORDER}}>
-                <span style={{color:"#555"}}>Subtotal</span>
-                <span style={{fontWeight:600,color:NAVY}}>Rs.{subtotalDisplay}</span>
-              </div>
-              {gst&&(
-                <>
-                  <div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"6px 0",borderBottom:"1px solid "+BORDER}}>
-                    <span style={{color:"#555"}}>CGST (9%)</span>
-                    <span style={{fontWeight:600,color:NAVY}}>Rs.{cgstAmt.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
-                  </div>
-                  <div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"6px 0",borderBottom:"1px solid "+BORDER}}>
-                    <span style={{color:"#555"}}>SGST (9%)</span>
-                    <span style={{fontWeight:600,color:NAVY}}>Rs.{sgstAmt.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
-                  </div>
-                </>
-              )}
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:16,fontWeight:800,padding:"10px 0",color:NAVY}}>
-                <span>Total</span>
-                <span>Rs.{totalDisplay}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Send Options */}
-          <div style={{background:"#f5f7fa",border:"1px solid "+BORDER,padding:"16px 20px",marginBottom:16}}>
-            <div style={{fontSize:10,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",color:"#888",marginBottom:12}}>Send to Customer</div>
-            <div style={{display:"grid",gridTemplateColumns:"1fr auto auto",gap:10,alignItems:"center",marginBottom:8}}>
-              <input value={emailTo} onChange={e=>setEmailTo(e.target.value)} placeholder="Customer email address"
-                style={{...inp,fontSize:12}} onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
-              <button onClick={sendEmail} disabled={emailSending||!emailTo}
-                style={{background:emailTo&&!emailSending?NAVY:"#ccc",color:"#fff",border:"none",padding:"8px 16px",fontSize:11,fontWeight:700,cursor:emailTo?"pointer":"not-allowed",fontFamily:"inherit",whiteSpace:"nowrap",transition:"background .15s"}}
-                onMouseEnter={e=>{if(emailTo&&!emailSending)e.target.style.background=RED;}} onMouseLeave={e=>e.target.style.background=emailTo?NAVY:"#ccc"}>
-                {emailSending?"Sending...":"Send Email"}
-              </button>
-              <a href={"https://wa.me/91"+inq.phone.replace(/[^0-9]/g,"")+"?text="+encodeURIComponent(
-                "Hi "+inq.name+", please find your invoice from Advantage Silchar.\n\n"+
-                "Invoice No: "+invNo+"\nDate: "+date+"\n\n"+
-                items.filter(it=>it.desc).map(it=>"- "+it.desc+" x"+it.qty+" = Rs."+parseFloat(it.amount||0).toLocaleString("en-IN")).join("\n")+
-                "\n\nSubtotal: Rs."+subtotalDisplay+
-                (gst?"\nCGST (9%): Rs."+cgstAmt.toFixed(2)+"\nSGST (9%): Rs."+sgstAmt.toFixed(2):"")+
-                "\nTotal: Rs."+totalDisplay+
-                "\n\nThank you for choosing Advantage Silchar!\n" + STORE_ADDRESS + ". Call: 9435070738"
-              )} target="_blank" rel="noreferrer"
-                style={{background:"#25D366",color:"#fff",padding:"8px 16px",fontSize:11,fontWeight:700,textDecoration:"none",whiteSpace:"nowrap",display:"block",textAlign:"center"}}>
-                WhatsApp
-              </a>
-            </div>
-            {emailStatus&&<div style={{fontSize:11,color:emailStatus.startsWith("Error")?"#dc2626":"#16a34a",fontWeight:600}}>{emailStatus}</div>}
-          </div>
-
-          {/* Actions */}
-          <div style={{display:"flex",gap:10,justifyContent:"flex-end",paddingTop:16,borderTop:"1px solid "+BORDER}}>
-            <button onClick={onClose} style={{background:"#fff",border:"1px solid "+BORDER,color:"#666",padding:"10px 20px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Close</button>
-            <button onClick={printInvoice}
-              style={{background:NAVY,color:"#fff",border:"none",padding:"10px 28px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",letterSpacing:".04em",transition:"background .15s"}}
-              onMouseEnter={e=>e.target.style.background=RED} onMouseLeave={e=>e.target.style.background=NAVY}>
-              Print / Save PDF
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 
 /* ─── Inline Price Editor ────────────────────────────────────────── */
 function InlinePrice({product,onSave}){
@@ -1219,8 +743,10 @@ function InstitutionalQuotation(){
 ═══════════════════════════════════════════════════════════════════ */
 export default function Admin({defaultProducts,onExit}){
   const[authed,setAuthed]=useState(false);
+  const[adminToken,setAdminToken]=useState("");
   const[pw,setPw]=useState("");
-  const[pwErr,setPwErr]=useState(false);
+  const[pwErr,setPwErr]=useState("");
+  const[pwLoading,setPwLoading]=useState(false);
   const[products,setProducts]=useState(()=>ls()||defaultProducts);
   const[tab,setTab]=useState("products");
   const[form,setForm]=useState(EMPTY);
@@ -1230,6 +756,15 @@ export default function Admin({defaultProducts,onExit}){
   const[filterCat,setFilterCat]=useState("All");
   const[inquiries,setInquiries]=useState([]);
   const[inqLoading,setInqLoading]=useState(false);
+  const[orders,setOrders]=useState([]);
+  const[ordersLoading,setOrdersLoading]=useState(false);
+  const[invoices,setInvoices]=useState([]);
+  const[invoicesLoading,setInvoicesLoading]=useState(false);
+  const[storeSettings,setStoreSettings]=useState(()=>{
+    try{const s=localStorage.getItem("advantage_store_settings");return s?JSON.parse(s):{storeName:"Advantage Silchar",gstin:"",upiId:"",upiName:"Advantage Silchar",bankName:"",accountNo:"",ifsc:"",defaultHsn:"8471",serviceSac:"9987",invoicePrefix:"ADV"};}
+    catch{return {storeName:"Advantage Silchar",gstin:"",upiId:"",upiName:"Advantage Silchar",bankName:"",accountNo:"",ifsc:"",defaultHsn:"8471",serviceSac:"9987",invoicePrefix:"ADV"};}
+  });
+  const[settingsSaving,setSettingsSaving]=useState(false);
   const[pcPrices,setPcPrices]=useState({});
   const[pcLoading,setPcLoading]=useState(false);
   const[pcSaveMsg,setPcSaveMsg]=useState({});
@@ -1242,14 +777,40 @@ export default function Admin({defaultProducts,onExit}){
   const[bannerSaved,setBannerSaved]=useState(false);
 
   function showToast(msg,type="success"){setToast({msg,type});setTimeout(()=>setToast(null),2800);}
+  function adminHeaders(){
+    return adminToken ? { Authorization: "Bearer " + adminToken } : {};
+  }
 
-  // Auto-load enquiries when admin logs in + update page title
+  async function handleAdminLogin(){
+    if(!pw.trim()){ setPwErr("Please enter the admin password."); return; }
+    setPwLoading(true); setPwErr("");
+    try{
+      const res=await fetch(API+"/auth/admin-login",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({password:pw}),
+      });
+      const d=await res.json();
+      if(!res.ok) throw new Error(d.error||"Incorrect password. Please try again.");
+      setAdminToken(d.token);
+      setAuthed(true);
+      setPw("");
+    }catch(e){
+      setPwErr(e.message||"Unable to verify login. Is the backend server running?");
+    }
+    setPwLoading(false);
+  }
+
+  // Auto-load admin data when logged in
   useEffect(()=>{
-    if(authed){
+    if(authed && adminToken){
       loadInquiries();
       loadServiceJobs();
+      loadOrders();
+      loadInvoices();
+      loadSettings();
     }
-  },[authed]);
+  },[authed, adminToken]);
 
   // Update browser tab title with unread count
   useEffect(()=>{
@@ -1263,7 +824,7 @@ export default function Admin({defaultProducts,onExit}){
   async function loadInquiries(){
     setInqLoading(true);
     try{
-      const res=await fetch(API+"/inquiries",{headers:{"x-admin-token":BTKN}});
+      const res=await fetch(API+"/inquiries",{headers:adminHeaders()});
       const d=await res.json();
       if(!res.ok)throw new Error(d.error||"Error "+res.status);
       setInquiries(Array.isArray(d)?d:[]);
@@ -1271,10 +832,150 @@ export default function Admin({defaultProducts,onExit}){
     setInqLoading(false);
   }
   async function markRead(id){
-    try{await fetch(API+"/inquiries/"+id+"/read",{method:"PUT",headers:{"x-admin-token":BTKN}});loadInquiries();}catch{}
+    try{await fetch(API+"/inquiries/"+id+"/read",{method:"PUT",headers:adminHeaders()});loadInquiries();}catch{}
   }
   async function deleteInquiry(id){
-    try{await fetch(API+"/inquiries/"+id,{method:"DELETE",headers:{"x-admin-token":BTKN}});loadInquiries();}catch{}
+    try{await fetch(API+"/inquiries/"+id,{method:"DELETE",headers:adminHeaders()});loadInquiries();}catch{}
+  }
+
+  /* Orders + Inventory Sync */
+  function syncLocalStockUpdates(updatedProducts=[],deductItems=[]){
+    if((!updatedProducts||!updatedProducts.length)&&(!deductItems||!deductItems.length))return;
+    const next=products.map(prod=>{
+      const srv=(updatedProducts||[]).find(u=>u.name&&prod.name&&u.name.toLowerCase()===prod.name.toLowerCase());
+      if(srv)return{...prod,quantity:srv.quantity,inStock:srv.inStock};
+      const item=(deductItems||[]).find(it=>(it.desc||it.name||"").trim().toLowerCase()===prod.name.toLowerCase());
+      if(item&&prod.quantity!==undefined&&prod.quantity!==null&&prod.quantity!==""){
+        const q=Math.max(0,Number(prod.quantity)-(parseInt(item.qty||item.quantity,10)||1));
+        return{...prod,quantity:String(q),inStock:q>0};
+      }
+      return prod;
+    });
+    persist(next);
+  }
+
+  async function loadOrders(){
+    setOrdersLoading(true);
+    let srvOrders=[];
+    try{
+      const res=await fetch(API+"/orders",{headers:adminHeaders()});
+      const d=await res.json();
+      if(res.ok&&Array.isArray(d))srvOrders=d;
+    }catch{}
+    const localOrders=(()=>{try{return JSON.parse(localStorage.getItem("advantage_local_orders")||"[]");}catch{return[];}})();
+    setOrders([...srvOrders,...localOrders]);
+    setOrdersLoading(false);
+  }
+
+  async function updateOrderStatus(ord,status){
+    if(ord.offlineSaved||!ord._id){
+      try{
+        const list=JSON.parse(localStorage.getItem("advantage_local_orders")||"[]");
+        const next=list.map(x=>x.orderNumber===ord.orderNumber?{...x,status}:x);
+        localStorage.setItem("advantage_local_orders",JSON.stringify(next));
+      }catch{}
+      showToast("Order "+ord.orderNumber+" -> "+status);
+      loadOrders();
+      return;
+    }
+    try{
+      const res=await fetch(API+"/orders/"+ord._id+"/status",{
+        method:"PUT",
+        headers:{"Content-Type":"application/json",...adminHeaders()},
+        body:JSON.stringify({status}),
+      });
+      const d=await res.json();
+      if(!res.ok)throw new Error(d.error||"Failed");
+      if(d.updatedProducts?.length)syncLocalStockUpdates(d.updatedProducts);
+      showToast("Order "+ord.orderNumber+" -> "+status);
+      loadOrders();
+    }catch(e){showToast(e.message,"error");}
+  }
+
+  /* Saved Invoices */
+  async function loadInvoices(q=""){
+    setInvoicesLoading(true);
+    let srvInvoices=[];
+    try{
+      const res=await fetch(API+"/invoices"+(q?"?q="+encodeURIComponent(q):""),{headers:adminHeaders()});
+      const d=await res.json();
+      if(res.ok&&Array.isArray(d))srvInvoices=d;
+    }catch{}
+    const localInvs=(()=>{try{return JSON.parse(localStorage.getItem("advantage_local_invoices")||"[]");}catch{return[];}})();
+    const merged=[...srvInvoices,...localInvs.filter(li=>!srvInvoices.some(si=>si.invoiceNo===li.invoiceNo))];
+    setInvoices(merged);
+    setInvoicesLoading(false);
+  }
+
+  async function updateInvoiceStatus(inv,paymentStatus){
+    if(String(inv._id||"").startsWith("local_inv_")||!inv._id){
+      try{
+        const list=JSON.parse(localStorage.getItem("advantage_local_invoices")||"[]");
+        const next=list.map(x=>x.invoiceNo===inv.invoiceNo?{...x,paymentStatus,paidAmount:paymentStatus==="Paid"?x.total:paymentStatus==="Unpaid"?0:x.paidAmount}:x);
+        localStorage.setItem("advantage_local_invoices",JSON.stringify(next));
+      }catch{}
+      showToast(inv.invoiceNo+" marked "+paymentStatus);
+      loadInvoices();
+      return;
+    }
+    try{
+      const res=await fetch(API+"/invoices/"+inv._id,{
+        method:"PUT",
+        headers:{"Content-Type":"application/json",...adminHeaders()},
+        body:JSON.stringify({paymentStatus}),
+      });
+      if(!res.ok)throw new Error("Update failed");
+      showToast(inv.invoiceNo+" marked "+paymentStatus);
+      loadInvoices();
+    }catch(e){showToast(e.message,"error");}
+  }
+
+  async function deleteInvoice(inv){
+    if(String(inv._id||"").startsWith("local_inv_")||!inv._id){
+      try{
+        const list=JSON.parse(localStorage.getItem("advantage_local_invoices")||"[]");
+        localStorage.setItem("advantage_local_invoices",JSON.stringify(list.filter(x=>x.invoiceNo!==inv.invoiceNo)));
+      }catch{}
+      loadInvoices();
+      return;
+    }
+    try{
+      await fetch(API+"/invoices/"+inv._id,{method:"DELETE",headers:adminHeaders()});
+      loadInvoices();
+    }catch{}
+  }
+
+  /* Store Settings */
+  async function loadSettings(){
+    try{
+      const res=await fetch(API+"/settings",{headers:adminHeaders()});
+      if(res.ok){
+        const d=await res.json();
+        setStoreSettings(d);
+        localStorage.setItem("advantage_store_settings",JSON.stringify(d));
+      }
+    }catch{}
+  }
+
+  async function saveSettings(formObj){
+    setSettingsSaving(true);
+    try{
+      const res=await fetch(API+"/settings",{
+        method:"PUT",
+        headers:{"Content-Type":"application/json",...adminHeaders()},
+        body:JSON.stringify(formObj),
+      });
+      const d=await res.json();
+      if(!res.ok)throw new Error(d.error||"Failed");
+      setStoreSettings(d);
+      localStorage.setItem("advantage_store_settings",JSON.stringify(d));
+      showToast("Store settings saved");
+    }catch{
+      setStoreSettings(formObj);
+      localStorage.setItem("advantage_store_settings",JSON.stringify(formObj));
+      showToast("Settings saved locally");
+    }
+    setSettingsSaving(false);
   }
 
   /* PC Prices */
@@ -1285,17 +986,17 @@ export default function Admin({defaultProducts,onExit}){
   }
   async function savePcPrice(cat,cid,price,inStock,name){
     try{
-      const res=await fetch(API+"/components/"+cat+"/"+cid,{method:"PUT",headers:{"Content-Type":"application/json","x-admin-token":BTKN},body:JSON.stringify({price:Number(price),inStock,name,category:cat,componentId:cid})});
+      const res=await fetch(API+"/components/"+cat+"/"+cid,{method:"PUT",headers:{"Content-Type":"application/json",...adminHeaders()},body:JSON.stringify({price:Number(price),inStock,name,category:cat,componentId:cid})});
       if(res.ok){setPcSaveMsg(m=>({...m,[cat+":"+cid]:"Saved"}));setTimeout(()=>setPcSaveMsg(m=>({...m,[cat+":"+cid]:""})),2000);loadPcPrices();}
     }catch{}
   }
   async function deletePcPart(cat,cid){
-    try{await fetch(API+"/components/"+cat+"/"+cid,{method:"DELETE",headers:{"x-admin-token":BTKN}});loadPcPrices();}catch{}
+    try{await fetch(API+"/components/"+cat+"/"+cid,{method:"DELETE",headers:adminHeaders()});loadPcPrices();}catch{}
   }
   async function addPcPart(cat,cid,name,price,specs){
     if(!cat||!cid||!name||!price)return false;
     try{
-      const res=await fetch(API+"/components/"+cat+"/"+cid,{method:"PUT",headers:{"Content-Type":"application/json","x-admin-token":BTKN},body:JSON.stringify({price:Number(price),inStock:true,name,category:cat,componentId:cid,specs:specs||{}})});
+      const res=await fetch(API+"/components/"+cat+"/"+cid,{method:"PUT",headers:{"Content-Type":"application/json",...adminHeaders()},body:JSON.stringify({price:Number(price),inStock:true,name,category:cat,componentId:cid,specs:specs||{}})});
       if(res.ok){loadPcPrices();return true;}
     }catch{}
     return false;
@@ -1346,7 +1047,7 @@ export default function Admin({defaultProducts,onExit}){
       {category:"Cooler",componentId:"aio240",name:"240mm AIO Liquid Cooler",price:6000,inStock:true,specs:{type:"Liquid"}},
     ];
     try{
-      const res=await fetch(API+"/components/seed",{method:"POST",headers:{"Content-Type":"application/json","x-admin-token":BTKN},body:JSON.stringify(defaults)});
+      const res=await fetch(API+"/components/seed",{method:"POST",headers:{"Content-Type":"application/json",...adminHeaders()},body:JSON.stringify(defaults)});
       const d=await res.json();showToast(d.message||"Seeded");loadPcPrices();
     }catch{showToast("Seed failed","error");}
   }
@@ -1355,7 +1056,7 @@ export default function Admin({defaultProducts,onExit}){
   async function loadServiceJobs(){
     setServiceLoading(true);
     try{
-      const res=await fetch(API+"/service/all",{headers:{"x-admin-token":BTKN}});
+      const res=await fetch(API+"/service/all",{headers:adminHeaders()});
       const d=await res.json();
       if(!res.ok)throw new Error(d.error||"Error");
       setServiceJobs(Array.isArray(d)?d:[]);
@@ -1366,13 +1067,13 @@ export default function Admin({defaultProducts,onExit}){
     try{
       const body={status,note:note||""};
       if(estimatedCost!==undefined&&estimatedCost!=="") body.estimatedCost=Number(estimatedCost);
-      const res=await fetch(API+"/service/"+jobId+"/status",{method:"PUT",headers:{"Content-Type":"application/json","x-admin-token":BTKN},body:JSON.stringify(body)});
+      const res=await fetch(API+"/service/"+jobId+"/status",{method:"PUT",headers:{"Content-Type":"application/json",...adminHeaders()},body:JSON.stringify(body)});
       if(!res.ok)throw new Error("Failed");
       showToast("Job updated — "+status);loadServiceJobs();
     }catch(e){showToast(e.message,"error");}
   }
   async function deleteServiceJob(jobId){
-    try{await fetch(API+"/service/"+jobId,{method:"DELETE",headers:{"x-admin-token":BTKN}});loadServiceJobs();}catch{}
+    try{await fetch(API+"/service/"+jobId,{method:"DELETE",headers:adminHeaders()});loadServiceJobs();}catch{}
   }
 
   function printServiceReport(jobs){
@@ -1497,7 +1198,7 @@ export default function Admin({defaultProducts,onExit}){
     try{
       const res=await fetch(API+"/service/"+jobId+"/note",{
         method:"POST",
-        headers:{"Content-Type":"application/json","x-admin-token":BTKN},
+        headers:{"Content-Type":"application/json",...adminHeaders()},
         body:JSON.stringify({note})
       });
       if(!res.ok) throw new Error("Failed");
@@ -1511,8 +1212,8 @@ export default function Admin({defaultProducts,onExit}){
     setAnalyticsLoading(true);
     try{
       const[inqRes,svcRes]=await Promise.all([
-        fetch(API+"/inquiries",{headers:{"x-admin-token":BTKN}}),
-        fetch(API+"/service/all",{headers:{"x-admin-token":BTKN}}),
+        fetch(API+"/inquiries",{headers:adminHeaders()}),
+        fetch(API+"/service/all",{headers:adminHeaders()}),
       ]);
       const inqRaw=inqRes.ok?await inqRes.json():[];
       const svcRaw=svcRes.ok?await svcRes.json():[];
@@ -1559,7 +1260,7 @@ export default function Admin({defaultProducts,onExit}){
   async function loadAllReviews(){
     setRevLoading(true);
     try{
-      const res=await fetch(API+"/reviews",{headers:{"x-admin-token":BTKN}});
+      const res=await fetch(API+"/reviews",{headers:adminHeaders()});
       const d=await res.json();
       if(res.ok) setAllReviews(Array.isArray(d)?d:[]);
     }catch{}
@@ -1567,7 +1268,7 @@ export default function Admin({defaultProducts,onExit}){
   }
 
   async function deleteReview(id){
-    try{await fetch(API+"/reviews/"+id,{method:"DELETE",headers:{"x-admin-token":BTKN}});loadAllReviews();}catch{}
+    try{await fetch(API+"/reviews/"+id,{method:"DELETE",headers:adminHeaders()});loadAllReviews();}catch{}
   }
 
   const[customers,setCustomers]=useState([]);
@@ -1576,7 +1277,7 @@ export default function Admin({defaultProducts,onExit}){
   async function loadCustomers(){
     setCustLoading(true);
     try{
-      const res=await fetch(API+"/auth/all-users",{headers:{"x-admin-token":BTKN}});
+      const res=await fetch(API+"/auth/all-users",{headers:adminHeaders()});
       const d=await res.json();
       if(res.ok) setCustomers(Array.isArray(d)?d:[]);
     }catch{}
@@ -1616,16 +1317,20 @@ export default function Admin({defaultProducts,onExit}){
   const newCount=inquiries.filter(i=>!i.read).length;
 
   /* ─── Styles ─────────────────────────────────────────────────── */
+  const pendingOrderCount=orders.filter(o=>o.status==="Pending").length;
   const TABS=[
     {key:"products",label:"Products ("+products.length+")"},
     {key:"add",label:editId!==null?"Edit Product":"Add Product"},
+    {key:"orders",label:"Orders"+(pendingOrderCount>0?" ("+pendingOrderCount+")":""),onClick:()=>loadOrders()},
+    {key:"invoices",label:"Invoices ("+invoices.length+")",onClick:()=>loadInvoices()},
     {key:"inquiries",label:"Enquiries"+(newCount>0?" ("+newCount+")":""),onClick:()=>loadInquiries()},
     {key:"pcprices",label:"PC Prices",onClick:()=>loadPcPrices()},
     {key:"service",label:"Service Jobs",onClick:()=>loadServiceJobs()},
     {key:"reviews",label:"Reviews",onClick:()=>loadAllReviews()},
     {key:"customers",label:"Customers",onClick:()=>loadCustomers()},
-    {key:"quotation",label:"Quotation",},
+    {key:"quotation",label:"Quotation"},
     {key:"analytics",label:"Analytics",onClick:()=>loadAnalytics()},
+    {key:"settings",label:"Settings",onClick:()=>loadSettings()},
     {key:"banner",label:"Banner"},
   ];
 
@@ -1636,7 +1341,7 @@ export default function Admin({defaultProducts,onExit}){
   if(!authed) return(
     <div style={{minHeight:"100vh",background:GREY,display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"'DM Sans',sans-serif",padding:20}}>
       <style>{"@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');*{box-sizing:border-box;margin:0;padding:0;}"}</style>
-      <div style={{background:"#fff",width:"100%",maxWidth:360,padding:"40px 36px",border:"1px solid "+BORDER}}>
+      <div style={{background:"#fff",width:"100%",maxWidth:380,padding:"40px 36px",border:"1px solid "+BORDER}}>
         <div style={{display:"flex",alignItems:"center",marginBottom:32}}>
           <div style={{background:NAVY,padding:"5px 12px",display:"flex",alignItems:"center"}}>
             <span style={{fontSize:18,fontWeight:800,color:"#fff"}}>AD</span>
@@ -1647,18 +1352,18 @@ export default function Admin({defaultProducts,onExit}){
             <span style={{fontSize:8,fontWeight:700,letterSpacing:".1em",textTransform:"uppercase",color:NAVY}}>ADMIN</span>
           </div>
         </div>
-        <div style={{fontSize:11,fontWeight:700,letterSpacing:".1em",textTransform:"uppercase",color:"#aaa",marginBottom:6}}>Admin Access</div>
+        <div style={{fontSize:11,fontWeight:700,letterSpacing:".1em",textTransform:"uppercase",color:"#aaa",marginBottom:6}}>Server-Verified Admin Access</div>
         <div style={{fontSize:22,fontWeight:800,color:NAVY,marginBottom:8}}>Sign In</div>
-        <div style={{fontSize:12,color:"#777",marginBottom:20}}>Enter administrator password to access the store dashboard.</div>
+        <div style={{fontSize:12,color:"#777",marginBottom:20}}>Enter administrator password to receive a signed session token.</div>
         <input type="password" placeholder="Enter Admin Password" value={pw} autoFocus
-          onChange={e=>{setPw(e.target.value);setPwErr(false);}}
-          onKeyDown={e=>e.key==="Enter"&&(pw===ADMIN_PASSWORD?(setAuthed(true),setPw("")):setPwErr(true))}
+          onChange={e=>{setPw(e.target.value);setPwErr("");}}
+          onKeyDown={e=>e.key==="Enter"&&handleAdminLogin()}
           style={{...INP,borderColor:pwErr?RED:BORDER,marginBottom:8,padding:"11px 12px",fontSize:14}}
           onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=pwErr?RED:BORDER}/>
-        {pwErr&&<div style={{fontSize:12,color:RED,marginBottom:10}}>Incorrect password. Please try again.</div>}
-        <button onClick={()=>pw===ADMIN_PASSWORD?(setAuthed(true),setPw("")):setPwErr(true)}
-          style={{width:"100%",background:NAVY,color:"#fff",border:"none",padding:"12px",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",letterSpacing:".04em"}}>
-          Sign In
+        {pwErr&&<div style={{fontSize:12,color:RED,marginBottom:10}}>{pwErr}</div>}
+        <button onClick={handleAdminLogin} disabled={pwLoading}
+          style={{width:"100%",background:NAVY,color:"#fff",border:"none",padding:"12px",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",letterSpacing:".04em",opacity:pwLoading?.7:1}}>
+          {pwLoading?"Verifying...":"Sign In"}
         </button>
         <button onClick={onExit} style={{width:"100%",marginTop:10,background:"none",border:"none",fontSize:12,color:"#aaa",cursor:"pointer",padding:"8px 0",fontFamily:"inherit"}}>Back to website</button>
       </div>
@@ -1691,7 +1396,7 @@ export default function Admin({defaultProducts,onExit}){
         <div style={{display:"flex",gap:10,alignItems:"center"}}>
           <span style={{fontSize:11,color:"rgba(255,255,255,.35)"}}>{products.length} products</span>
           <button onClick={onExit} style={{background:"none",border:"1px solid rgba(255,255,255,.2)",color:"rgba(255,255,255,.7)",padding:"6px 14px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit",letterSpacing:".04em"}}>View Website</button>
-          <button onClick={()=>{setAuthed(false);setPw("");}} style={{background:"none",border:"none",color:"rgba(255,255,255,.3)",padding:"6px 10px",fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>Logout</button>
+          <button onClick={()=>{setAuthed(false);setAdminToken("");setPw("");}} style={{background:"none",border:"none",color:"rgba(255,255,255,.3)",padding:"6px 10px",fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>Logout</button>
         </div>
       </div>
 
@@ -1705,7 +1410,7 @@ export default function Admin({defaultProducts,onExit}){
           <Stat label="Out of Stock" value={products.filter(p=>p.inStock===false).length} alert/>
         </div>
 
-        <SeedBanner products={products}/>
+        <SeedBanner products={products} adminHeaders={adminHeaders}/>
 
         {/* Tabs */}
         <div style={{display:"flex",gap:0,marginBottom:24,borderBottom:"2px solid "+BORDER,flexWrap:"wrap"}}>
@@ -2435,10 +2140,45 @@ export default function Admin({defaultProducts,onExit}){
           </div>
         )}
 
-      </div>
+        {/* ══ ORDERS TAB ══ */}
+        {tab==="orders"&&(
+          <OrdersTab
+            orders={orders}
+            loading={ordersLoading}
+            onRefresh={loadOrders}
+            onUpdateStatus={updateOrderStatus}
+            onGenerateInvoice={ord=>setInvoiceData({
+              name:ord.shippingAddress?.name||"",
+              phone:ord.shippingAddress?.phone||"",
+              email:ord.shippingAddress?.email||"",
+              sourceType:"Order",
+              sourceId:ord._id||ord.orderNumber,
+              items:ord.products||[],
+              paymentMethod:ord.paymentMethod||"Cash / UPI",
+            })}
+          />
+        )}
 
-      {/* Invoice Modal */}
-      {invoiceData&&<InvoiceModal inq={invoiceData} products={products} pcPrices={pcPrices} onClose={()=>setInvoiceData(null)}/>}
+        {/* ══ INVOICES TAB ══ */}
+        {tab==="invoices"&&(
+          <InvoicesTab
+            invoices={invoices}
+            loading={invoicesLoading}
+            onSearch={q=>loadInvoices(q)}
+            onOpenInvoice={inv=>setInvoiceData(inv)}
+            onNewInvoice={()=>setInvoiceData({sourceType:"Direct",name:"",phone:"",email:""})}
+            onUpdateStatus={updateInvoiceStatus}
+            onDelete={deleteInvoice}
+          />
+        )}
+
+        {/* ══ SETTINGS TAB ══ */}
+        {tab==="settings"&&(
+          <StoreSettingsTab settings={storeSettings} onSave={saveSettings} saving={settingsSaving}/>
+        )}
+
+        {/* ══ QUOTATION TAB ══ */}
+        {tab==="quotation"&&<InstitutionalQuotation btkn={adminToken}/>}
 
 
         {/* ══ REVIEWS TAB ══ */}
@@ -2506,9 +2246,23 @@ export default function Admin({defaultProducts,onExit}){
           </div>
         )}
 
+      </div>
 
-        {/* ══ QUOTATION TAB ══ */}
-        {tab==="quotation"&&<InstitutionalQuotation btkn={BTKN}/>}
+      {/* Invoice Modal */}
+      {invoiceData&&(
+        <InvoiceModal
+          inq={invoiceData}
+          products={products}
+          pcPrices={pcPrices}
+          settings={storeSettings}
+          adminHeaders={adminHeaders}
+          onClose={()=>setInvoiceData(null)}
+          onSaved={(_,updatedProducts,deductItems)=>{
+            syncLocalStockUpdates(updatedProducts,deductItems);
+            loadInvoices();
+          }}
+        />
+      )}
 
       {/* Delete Modal */}
       {delConfirm&&(

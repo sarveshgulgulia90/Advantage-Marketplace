@@ -3,6 +3,7 @@ const router    = express.Router();
 const mongoose  = require("mongoose");
 const bcrypt    = require("bcryptjs");
 const jwt       = require("jsonwebtoken");
+const adminAuth = require("../middleware/auth");
 
 const JWT_SECRET = process.env.JWT_SECRET || "advantage_jwt_2025";
 
@@ -26,6 +27,22 @@ function authMiddleware(req,res,next){
     next();
   }catch{ res.status(401).json({error:"Invalid token"}); }
 }
+
+// POST /api/auth/admin-login — server-verified admin password login returning signed JWT
+router.post("/admin-login", (req, res) => {
+  const { password } = req.body || {};
+  const expected = process.env.ADMIN_PASSWORD || "advantage1995";
+  if (!password || String(password) !== expected) {
+    return res.status(401).json({ error: "Incorrect password. Please try again." });
+  }
+  const token = jwt.sign({ role: "admin", isAdmin: true }, JWT_SECRET, { expiresIn: "12h" });
+  res.json({ token, role: "admin", expiresIn: "12h" });
+});
+
+// GET /api/auth/admin-verify — verify current admin JWT
+router.get("/admin-verify", adminAuth, (req, res) => {
+  res.json({ ok: true, role: "admin" });
+});
 
 // POST /api/auth/register
 router.post("/register", async (req,res)=>{
@@ -75,11 +92,8 @@ router.get("/my-enquiries", authMiddleware, async (req,res)=>{
 });
 
 // GET /api/auth/all-users — admin sees all registered customers
-router.get("/all-users", async (req,res)=>{
+router.get("/all-users", adminAuth, async (req,res)=>{
   try{
-    const token = (req.headers["x-admin-token"]||"").trim();
-    const expected = (process.env.ADMIN_TOKEN||"advantage_admin_secret_2025").trim();
-    if(token!==expected) return res.status(401).json({error:"Unauthorized"});
     const users = await User.find().select("-password").sort({createdAt:-1});
     res.json(users);
   }catch(err){ res.status(500).json({error:err.message}); }

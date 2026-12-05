@@ -3,61 +3,56 @@ const mongoose = require("mongoose");
 
 const orderSchema = new mongoose.Schema(
   {
+    orderNumber: {
+      type: String,
+      unique: true,
+      required: true,
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      required: false,
     },
     products: [
       {
-        productId: {
-          type: mongoose.Schema.Types.ObjectId,
-          ref: "Product",
-        },
-        name: String,
-        quantity: {
-          type: Number,
-          required: true,
-          min: 1,
-        },
-        price: {
-          type: Number,
-          required: true,
-        },
-        // Additional product details at time of purchase
-        image: String,
-        specs: Object,
+        productId: { type: String, default: "" },
+        name: { type: String, required: true },
+        cat: { type: String, default: "" },
+        quantity: { type: Number, required: true, min: 1 },
+        price: { type: Number, required: true },
+        image: { type: String, default: "" },
+        specs: { type: mongoose.Schema.Types.Mixed, default: {} },
       },
     ],
     shippingAddress: {
-      address: {
-        type: String,
-        required: true,
-      },
-      city: String,
-      state: String,
-      postalCode: String,
-      phone: {
-        type: String,
-        required: true,
-      },
-      name: {
-        type: String,
-        required: true,
-      },
+      name: { type: String, required: true },
+      phone: { type: String, required: true },
+      email: { type: String, default: "" },
+      address: { type: String, default: "" },
+      landmark: { type: String, default: "" },
+      city: { type: String, default: "Silchar" },
+      state: { type: String, default: "Assam" },
+      postalCode: { type: String, default: "788001" },
+    },
+    fulfillmentType: {
+      type: String,
+      enum: ["Pickup at Anand Arcade", "Local Delivery"],
+      default: "Pickup at Anand Arcade",
     },
     paymentMethod: {
       type: String,
-      default: "Cash on Delivery",
+      enum: ["Pay at Store", "UPI", "Cash on Delivery"],
+      default: "Pay at Store",
     },
-    totalAmount: {
-      type: Number,
-      required: true,
-      default: 0,
-    },
+    subtotal: { type: Number, default: 0 },
+    cgstAmt: { type: Number, default: 0 },
+    sgstAmt: { type: Number, default: 0 },
+    totalAmount: { type: Number, required: true, default: 0 },
+    notes: { type: String, default: "" },
+    stockDeducted: { type: Boolean, default: false },
     status: {
       type: String,
-      enum: ["Pending", "Processing", "Shipped", "Delivered", "Cancelled"],
+      enum: ["Pending", "Confirmed", "Ready for Pickup", "Out for Delivery", "Delivered", "Cancelled"],
       default: "Pending",
     },
   },
@@ -66,4 +61,4 @@ const orderSchema = new mongoose.Schema(
   }
 );
 
-module.exports = mongoose.model("Order", orderSchema);
+module.exports = mongoose.models.Order || mongoose.model("Order", orderSchema);

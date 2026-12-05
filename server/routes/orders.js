@@ -1,108 +1,157 @@
-// server/routes/orders.js
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const Order = require('../models/Order');
+const jwt = require("jsonwebtoken");
+const Order = require("../models/Order");
+const adminAuth = require("../middleware/auth");
+const { deductInventory, restoreInventory } = require("../utils/inventory");
 
-// Middleware to protect routes
-const auth = require('../middleware/auth');
+const JWT_SECRET = process.env.JWT_SECRET || "advantage_jwt_2025";
 
-// @desc    Create a new order
-// @route   POST /api/orders/create
-// @access  Private
-router.post('/create', auth, async (req, res) => {
+function getOptionalUserId(req) {
+  const h = req.headers.authorization || "";
+  if (!h.startsWith("Bearer ")) return null;
   try {
-    const { products, shippingAddress, paymentMethod, totalAmount } = req.body;
+    const decoded = jwt.verify(h.slice(7).trim(), JWT_SECRET);
+    return decoded.id || null;
+  } catch {
+    return null;
+  }
+}
 
-    // Validate input
+async function generateOrderNumber() {
+  const year = new Date().getFullYear();
+  let orderNumber = "ORD-" + year + "-" + Math.floor(1000 + Math.random() * 9000);
+  while (await Order.findOne({ orderNumber })) {
+    orderNumber = "ORD-" + year + "-" + Math.floor(1000 + Math.random() * 9000);
+  }
+  return orderNumber;
+}
+
+// POST /api/orders/create — public or logged-in customer checkout + inventory deduction
+router.post("/create", async (req, res) => {
+  try {
+    const { products, shippingAddress, fulfillmentType, paymentMethod, notes } = req.body;
+
     if (!products || !Array.isArray(products) || products.length === 0) {
-      return res.status(400).json({ message: 'Please include at least one product' });
+      return res.status(400).json({ error: "Please include at least one product in your cart" });
+    }
+    if (!shippingAddress || !shippingAddress.name || !shippingAddress.phone) {
+      return res.status(400).json({ error: "Customer name and phone number are required" });
+    }
+    if (fulfillmentType === "Local Delivery" && !(shippingAddress.address || "").trim()) {
+      return res.status(400).json({ error: "Delivery address is required for local delivery" });
     }
 
-    if (!shippingAddress || !shippingAddress.address) {
-      return res.status(400).json({ message: 'Please include shipping address' });
-    }
+    const cleanProducts = products.map(p => ({
+      productId: p.productId || p._id || (p.id ? String(p.id) : ""),
+      name: p.name || "Product",
+      cat: p.cat || "",
+      quantity: Math.max(1, parseInt(p.quantity || p.qty, 10) || 1),
+      price: parseFloat(p.price) || 0,
+      image: p.image || "",
+      specs: p.specs || {},
+    }));
 
-    // Create new order
-    const order = new Order({
-      user: req.user.id, // Assuming auth middleware attaches user to req
-      products,
-      shippingAddress,
-      paymentMethod: paymentMethod || 'Cash on Delivery',
-      totalAmount: totalAmount || 0,
-      status: 'Pending' // Default status
+    const subtotal = cleanProducts.reduce((s, p) => s + p.price * p.quantity, 0);
+    const cgstAmt = Math.round(subtotal * 0.09 * 100) / 100;
+    const sgstAmt = Math.round(subtotal * 0.09 * 100) / 100;
+    const totalAmount = Math.round((subtotal + cgstAmt + sgstAmt) * 100) / 100;
+
+    const userId = getOptionalUserId(req);
+    const orderNumber = await generateOrderNumber();
+
+    const updatedProducts = await deductInventory(cleanProducts);
+
+    const order = await Order.create({
+      orderNumber,
+      user: userId || undefined,
+      products: cleanProducts,
+      shippingAddress: {
+        name: shippingAddress.name.trim(),
+        phone: shippingAddress.phone.trim(),
+        email: (shippingAddress.email || "").trim(),
+        address: (shippingAddress.address || (fulfillmentType === "Pickup at Anand Arcade" ? "Store Pickup — Anand Arcade, Silchar" : "")).trim(),
+        landmark: (shippingAddress.landmark || "").trim(),
+        city: shippingAddress.city || "Silchar",
+        state: shippingAddress.state || "Assam",
+        postalCode: shippingAddress.postalCode || "788001",
+      },
+      fulfillmentType: fulfillmentType || "Pickup at Anand Arcade",
+      paymentMethod: paymentMethod || "Pay at Store",
+      subtotal,
+      cgstAmt,
+      sgstAmt,
+      totalAmount,
+      notes: (notes || "").trim(),
+      stockDeducted: true,
+      status: "Pending",
     });
 
-    // Save order
-    await order.save();
-
-    res.status(201).json(order);
+    res.status(201).json({ order, updatedProducts });
   } catch (error) {
-    console.error('Error creating order:', error.message);
-    res.status(500).json({ message: 'Server error' });
+    console.error("Error creating order:", error.message);
+    res.status(500).json({ error: error.message });
   }
 });
 
-// @desc    Get logged in user's orders
-// @route   GET /api/orders/my
-// @access  Private
-router.get('/my', auth, async (req, res) => {
+// GET /api/orders/my — logged in customer's orders
+router.get("/my", async (req, res) => {
   try {
-    const orders = await Order.find({ user: req.user.id }).sort({ createdAt: -1 });
+    const userId = getOptionalUserId(req);
+    if (!userId) return res.status(401).json({ error: "Please sign in to view your orders" });
+    const orders = await Order.find({ user: userId }).sort({ createdAt: -1 });
     res.json(orders);
   } catch (error) {
-    console.error('Error fetching user orders:', error.message);
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ error: error.message });
   }
 });
 
-// @desc    Get all orders (admin only)
-// @route   GET /api/orders
-// @access  Private/Admin
-router.get('/', async (req, res) => {
+// GET /api/orders/track/:orderNumber — public order tracking
+router.get("/track/:orderNumber", async (req, res) => {
   try {
-    // Check if user is admin
-    if (!req.user.isAdmin) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    const order = await Order.findOne({ orderNumber: req.params.orderNumber.trim().toUpperCase() });
+    if (!order) return res.status(404).json({ error: "Order not found" });
+    res.json(order);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
 
+// GET /api/orders — all orders (Admin only)
+router.get("/", adminAuth, async (req, res) => {
+  try {
     const orders = await Order.find().sort({ createdAt: -1 });
     res.json(orders);
   } catch (error) {
-    console.error('Error fetching all orders:', error.message);
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ error: error.message });
   }
 });
 
-// @desc    Update order status
-// @route   PUT /api/orders/:id/status
-// @access  Private/Admin
-router.put('/:id/status', async (req, res) => {
+// PUT /api/orders/:id/status — update order status (Admin only; restores stock if cancelled)
+router.put("/:id/status", adminAuth, async (req, res) => {
   try {
-    // Check if user is admin
-    if (!req.user.isAdmin) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
-
     const { status } = req.body;
-
-    // Validate status
-    if (!status) {
-      return res.status(400).json({ message: 'Please include status' });
+    const valid = ["Pending", "Confirmed", "Ready for Pickup", "Out for Delivery", "Delivered", "Cancelled"];
+    if (!status || !valid.includes(status)) {
+      return res.status(400).json({ error: "Valid order status is required" });
     }
-
-    // Find and update order
     const order = await Order.findById(req.params.id);
-    if (!order) {
-      return res.status(404).json({ message: 'Order not found' });
+    if (!order) return res.status(404).json({ error: "Order not found" });
+
+    let updatedProducts = [];
+    if (status === "Cancelled" && order.stockDeducted) {
+      updatedProducts = await restoreInventory(order.products);
+      order.stockDeducted = false;
+    } else if (status !== "Cancelled" && order.status === "Cancelled" && !order.stockDeducted) {
+      updatedProducts = await deductInventory(order.products);
+      order.stockDeducted = true;
     }
 
     order.status = status;
     await order.save();
-
-    res.json(order);
+    res.json({ order, updatedProducts });
   } catch (error) {
-    console.error('Error updating order status:', error.message);
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({ error: error.message });
   }
 });
 
