@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import InvoiceModal from "./components/InvoiceModal";
-import { OrdersTab, InvoicesTab, StoreSettingsTab } from "./components/AdminTabs";
+import { OrdersTab, InvoicesTab, StoreSettingsTab, PurchasesTab } from "./components/AdminTabs";
 
 const NAVY = "#0B1F5E";
 const RED  = "#CC1A1A";
@@ -32,12 +32,31 @@ const INP = {
   background:"#fff",transition:"border-color .15s",borderRadius:0,
 };
 
+function isLowStock(p){
+  if(!p) return false;
+  if(p.inStock===false) return true;
+  if(p.quantity!==undefined && p.quantity!==null && p.quantity!==""){
+    const thresh=Number(p.lowStockAt)||3;
+    return Number(p.quantity)<=thresh;
+  }
+  return false;
+}
+
 /* ─── Stat card ──────────────────────────────────────────────────── */
-function Stat({label,value,alert}){
+function Stat({label,value,alert,warn,onClick,active}){
   return(
-    <div style={{background:"#fff",border:"1px solid "+BORDER,padding:"18px 22px",flex:1,minWidth:110}}>
-      <div style={{fontSize:26,fontWeight:800,color:alert?RED:NAVY,lineHeight:1}}>{value}</div>
-      <div style={{fontSize:11,fontWeight:600,letterSpacing:".06em",textTransform:"uppercase",color:"#999",marginTop:6}}>{label}</div>
+    <div onClick={onClick}
+      style={{
+        background:warn?"#fffbeb":"#fff",
+        border:"1.5px solid "+(active?NAVY:warn?"#f59e0b":BORDER),
+        padding:"18px 22px",
+        flex:1,
+        minWidth:110,
+        cursor:onClick?"pointer":"default",
+        transition:"all .15s",
+      }}>
+      <div style={{fontSize:26,fontWeight:800,color:alert?RED:warn?"#b45309":NAVY,lineHeight:1}}>{value}</div>
+      <div style={{fontSize:11,fontWeight:600,letterSpacing:".06em",textTransform:"uppercase",color:warn?"#92400e":"#999",marginTop:6}}>{label}</div>
     </div>
   );
 }
@@ -760,6 +779,9 @@ export default function Admin({defaultProducts,onExit}){
   const[ordersLoading,setOrdersLoading]=useState(false);
   const[invoices,setInvoices]=useState([]);
   const[invoicesLoading,setInvoicesLoading]=useState(false);
+  const[purchases,setPurchases]=useState([]);
+  const[purchasesLoading,setPurchasesLoading]=useState(false);
+  const[restockPrefill,setRestockPrefill]=useState(null);
   const[storeSettings,setStoreSettings]=useState(()=>{
     try{const s=localStorage.getItem("advantage_store_settings");return s?JSON.parse(s):{storeName:"Advantage Silchar",gstin:"",upiId:"",upiName:"Advantage Silchar",bankName:"",accountNo:"",ifsc:"",defaultHsn:"8471",serviceSac:"9987",invoicePrefix:"ADV"};}
     catch{return {storeName:"Advantage Silchar",gstin:"",upiId:"",upiName:"Advantage Silchar",bankName:"",accountNo:"",ifsc:"",defaultHsn:"8471",serviceSac:"9987",invoicePrefix:"ADV"};}
@@ -808,6 +830,7 @@ export default function Admin({defaultProducts,onExit}){
       loadServiceJobs();
       loadOrders();
       loadInvoices();
+      loadPurchases();
       loadSettings();
     }
   },[authed, adminToken]);
@@ -839,19 +862,119 @@ export default function Admin({defaultProducts,onExit}){
   }
 
   /* Orders + Inventory Sync */
-  function syncLocalStockUpdates(updatedProducts=[],deductItems=[]){
-    if((!updatedProducts||!updatedProducts.length)&&(!deductItems||!deductItems.length))return;
+  function syncLocalStockUpdates(updatedProducts=[],itemsChanged=[],direction=-1){
+    if((!updatedProducts||!updatedProducts.length)&&(!itemsChanged||!itemsChanged.length))return;
     const next=products.map(prod=>{
       const srv=(updatedProducts||[]).find(u=>u.name&&prod.name&&u.name.toLowerCase()===prod.name.toLowerCase());
-      if(srv)return{...prod,quantity:srv.quantity,inStock:srv.inStock};
-      const item=(deductItems||[]).find(it=>(it.desc||it.name||"").trim().toLowerCase()===prod.name.toLowerCase());
-      if(item&&prod.quantity!==undefined&&prod.quantity!==null&&prod.quantity!==""){
-        const q=Math.max(0,Number(prod.quantity)-(parseInt(item.qty||item.quantity,10)||1));
-        return{...prod,quantity:String(q),inStock:q>0};
+      if(srv)return{...prod,quantity:srv.quantity,inStock:srv.inStock,price:srv.price||prod.price};
+      const item=(itemsChanged||[]).find(it=>(it.desc||it.name||"").trim().toLowerCase()===prod.name.toLowerCase());
+      if(item){
+        const delta=(parseInt(item.qty||item.quantity,10)||1)*direction;
+        if(direction>0){
+          const base=prod.quantity!==undefined&&prod.quantity!==null&&prod.quantity!==""?Number(prod.quantity):0;
+          const q=Math.max(0,base+delta);
+          let nextPrice=prod.price;
+          if(item.updateSellPrice){
+            const sp=String(item.updateSellPrice).trim();
+            nextPrice=sp.startsWith("₹")||/^Rs/i.test(sp)?sp:"₹"+Number(sp.replace(/[^0-9.]/g,"")).toLocaleString("en-IN");
+          }
+          return{...prod,quantity:String(q),inStock:q>0,price:nextPrice};
+        }else if(prod.quantity!==undefined&&prod.quantity!==null&&prod.quantity!==""){
+          const q=Math.max(0,Number(prod.quantity)+delta);
+          return{...prod,quantity:String(q),inStock:q>0};
+        }
       }
       return prod;
     });
     persist(next);
+  }
+
+  /* Supplier Purchases */
+  async function loadPurchases(){
+    setPurchasesLoading(true);
+    let srv=[];
+    try{
+      const res=await fetch(API+"/purchases",{headers:adminHeaders()});
+      const d=await res.json();
+      if(res.ok&&Array.isArray(d))srv=d;
+    }catch{}
+    const local=(()=>{try{return JSON.parse(localStorage.getItem("advantage_local_purchases")||"[]");}catch{return[];}})();
+    const merged=[...srv,...local.filter(lp=>!srv.some(sp=>sp.purchaseNo===lp.purchaseNo))];
+    setPurchases(merged);
+    setPurchasesLoading(false);
+  }
+
+  async function createPurchase(payload){
+    try{
+      const res=await fetch(API+"/purchases",{
+        method:"POST",
+        headers:{"Content-Type":"application/json",...adminHeaders()},
+        body:JSON.stringify(payload),
+      });
+      const d=await res.json();
+      if(!res.ok)throw new Error(d.error||"Failed");
+      if(payload.addToStock) syncLocalStockUpdates(d.updatedProducts||[],payload.items,1);
+      showToast("Purchase logged: "+d.purchase.purchaseNo);
+      loadPurchases();
+      return true;
+    }catch{
+      const count=(Number(localStorage.getItem("advantage_local_pur_counter"))||0)+1;
+      localStorage.setItem("advantage_local_pur_counter",String(count));
+      const no="PUR-"+new Date().getFullYear()+"-"+String(count).padStart(4,"0");
+      const totalAmount=(payload.items||[]).reduce((s,it)=>s+(parseFloat(it.amount)||0),0);
+      const localDoc={
+        ...payload,
+        _id:"local_pur_"+Date.now(),
+        purchaseNo:no,
+        date:new Date().toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"}),
+        totalAmount,
+        stockAdded:Boolean(payload.addToStock),
+        createdAt:new Date().toISOString(),
+      };
+      try{
+        const list=JSON.parse(localStorage.getItem("advantage_local_purchases")||"[]");
+        list.unshift(localDoc);
+        localStorage.setItem("advantage_local_purchases",JSON.stringify(list));
+      }catch{}
+      if(payload.addToStock) syncLocalStockUpdates([],payload.items,1);
+      showToast("Purchase saved locally: "+no);
+      loadPurchases();
+      return true;
+    }
+  }
+
+  async function updatePurchaseStatus(pur,paymentStatus){
+    if(String(pur._id||"").startsWith("local_pur_")||!pur._id){
+      try{
+        const list=JSON.parse(localStorage.getItem("advantage_local_purchases")||"[]");
+        localStorage.setItem("advantage_local_purchases",JSON.stringify(list.map(x=>x.purchaseNo===pur.purchaseNo?{...x,paymentStatus}:x)));
+      }catch{}
+      loadPurchases();
+      return;
+    }
+    try{
+      await fetch(API+"/purchases/"+pur._id,{
+        method:"PUT",
+        headers:{"Content-Type":"application/json",...adminHeaders()},
+        body:JSON.stringify({paymentStatus}),
+      });
+      loadPurchases();
+    }catch{}
+  }
+
+  async function deletePurchase(pur){
+    if(String(pur._id||"").startsWith("local_pur_")||!pur._id){
+      try{
+        const list=JSON.parse(localStorage.getItem("advantage_local_purchases")||"[]");
+        localStorage.setItem("advantage_local_purchases",JSON.stringify(list.filter(x=>x.purchaseNo!==pur.purchaseNo)));
+      }catch{}
+      loadPurchases();
+      return;
+    }
+    try{
+      await fetch(API+"/purchases/"+pur._id,{method:"DELETE",headers:adminHeaders()});
+      loadPurchases();
+    }catch{}
   }
 
   async function loadOrders(){
@@ -1313,7 +1436,8 @@ export default function Admin({defaultProducts,onExit}){
   function toggleNew(id){persist(products.map(p=>p.id===id?{...p,isNew:!p.isNew}:p));}
   function toggleStock(id){persist(products.map(p=>p.id===id?{...p,inStock:p.inStock===false}:p));}
 
-  const filtered=filterCat==="All"?products:products.filter(p=>p.cat===filterCat);
+  const lowStockProducts=products.filter(isLowStock);
+  const filtered=filterCat==="All"?products:filterCat==="__LOW_STOCK__"?lowStockProducts:products.filter(p=>p.cat===filterCat);
   const newCount=inquiries.filter(i=>!i.read).length;
 
   /* ─── Styles ─────────────────────────────────────────────────── */
@@ -1323,6 +1447,7 @@ export default function Admin({defaultProducts,onExit}){
     {key:"add",label:editId!==null?"Edit Product":"Add Product"},
     {key:"orders",label:"Orders"+(pendingOrderCount>0?" ("+pendingOrderCount+")":""),onClick:()=>loadOrders()},
     {key:"invoices",label:"Invoices ("+invoices.length+")",onClick:()=>loadInvoices()},
+    {key:"purchases",label:"Purchases ("+purchases.length+")",onClick:()=>loadPurchases()},
     {key:"inquiries",label:"Enquiries"+(newCount>0?" ("+newCount+")":""),onClick:()=>loadInquiries()},
     {key:"pcprices",label:"PC Prices",onClick:()=>loadPcPrices()},
     {key:"service",label:"Service Jobs",onClick:()=>loadServiceJobs()},
@@ -1404,9 +1529,16 @@ export default function Admin({defaultProducts,onExit}){
 
         {/* Stats */}
         <div style={{display:"flex",gap:10,marginBottom:20,flexWrap:"wrap"}}>
-          <Stat label="Total Products" value={products.length}/>
-          {CATS.map(c=><Stat key={c} label={c.replace(" & CCTV","")} value={products.filter(p=>p.cat===c).length}/>)}
+          <Stat label="Total Products" value={products.length} onClick={()=>{setTab("products");setFilterCat("All");}} active={tab==="products"&&filterCat==="All"}/>
+          {CATS.map(c=><Stat key={c} label={c.replace(" & CCTV","")} value={products.filter(p=>p.cat===c).length} onClick={()=>{setTab("products");setFilterCat(c);}} active={tab==="products"&&filterCat===c}/>)}
           <Stat label="New" value={products.filter(p=>p.isNew).length}/>
+          <Stat
+            label="Low Stock"
+            value={lowStockProducts.length}
+            warn={lowStockProducts.length>0}
+            active={tab==="products"&&filterCat==="__LOW_STOCK__"}
+            onClick={()=>{setTab("products");setFilterCat("__LOW_STOCK__");}}
+          />
           <Stat label="Out of Stock" value={products.filter(p=>p.inStock===false).length} alert/>
         </div>
 
@@ -1434,6 +1566,20 @@ export default function Admin({defaultProducts,onExit}){
                     {c}
                   </button>
                 ))}
+                <button onClick={()=>setFilterCat("__LOW_STOCK__")}
+                  style={{
+                    padding:"5px 14px",
+                    fontSize:12,
+                    fontWeight:700,
+                    border:"1px solid "+(filterCat==="__LOW_STOCK__"?"#b45309":lowStockProducts.length>0?"#f59e0b":BORDER),
+                    background:filterCat==="__LOW_STOCK__"?"#b45309":lowStockProducts.length>0?"#fffbeb":"#fff",
+                    color:filterCat==="__LOW_STOCK__"?"#fff":lowStockProducts.length>0?"#b45309":"#666",
+                    cursor:"pointer",
+                    fontFamily:"inherit",
+                    transition:"all .15s",
+                  }}>
+                  Low Stock Items ({lowStockProducts.length})
+                </button>
               </div>
               <div style={{display:"flex",gap:8}}>
                 <button onClick={()=>document.getElementById("csv-import").click()}
@@ -1520,16 +1666,20 @@ export default function Admin({defaultProducts,onExit}){
             </div>
             <div style={{display:"flex",flexDirection:"column",gap:6}}>
               {filtered.length===0&&<div style={{textAlign:"center",padding:"48px",background:"#fff",border:"1px solid "+BORDER,color:"#aaa",fontSize:13}}>No products in this category.</div>}
-              {filtered.map(p=>(
-                <div key={p.id} style={{background:"#fff",border:"1px solid "+BORDER,padding:"12px 16px",display:"flex",alignItems:"center",gap:14,transition:"border-color .15s"}}
+              {filtered.map(p=>{
+                const low=isLowStock(p);
+                const hasQty=p.quantity!==undefined&&p.quantity!==null&&p.quantity!=="";
+                return(
+                <div key={p.id} style={{background:low?"#fffdf5":"#fff",border:"1px solid "+(low?"#fcd34d":BORDER),padding:"12px 16px",display:"flex",alignItems:"center",gap:14,transition:"border-color .15s"}}
                   onMouseEnter={e=>e.currentTarget.style.borderColor=NAVY}
-                  onMouseLeave={e=>e.currentTarget.style.borderColor=BORDER}>
+                  onMouseLeave={e=>e.currentTarget.style.borderColor=low?"#fcd34d":BORDER}>
                   {p.image?<img src={p.image} alt="" style={{width:44,height:44,objectFit:"contain",flexShrink:0}}/>:<div style={{width:44,height:44,background:GREY,display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,flexShrink:0}}>{p.icon}</div>}
                   <div style={{flex:1,minWidth:0}}>
                     <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:2,flexWrap:"wrap"}}>
                       <span style={{fontWeight:700,fontSize:14,color:NAVY}}>{p.name}</span>
                       {p.isNew&&<span style={{background:RED,color:"#fff",fontSize:9,fontWeight:700,padding:"1px 6px",letterSpacing:".06em",textTransform:"uppercase"}}>NEW</span>}
-                      {p.inStock===false&&<span style={{background:"#fff",color:"#d97706",border:"1px solid #d97706",fontSize:9,fontWeight:700,padding:"1px 6px",letterSpacing:".06em",textTransform:"uppercase"}}>OUT OF STOCK</span>}
+                      {p.inStock===false&&<span style={{background:"#fff",color:"#dc2626",border:"1px solid #dc2626",fontSize:9,fontWeight:700,padding:"1px 6px",letterSpacing:".06em",textTransform:"uppercase"}}>OUT OF STOCK</span>}
+                      {hasQty&&<span style={{background:low?"#fef3c7":"#f0fdf4",color:low?"#b45309":"#15803d",border:"1px solid "+(low?"#f59e0b":"#86efac"),fontSize:9,fontWeight:700,padding:"1px 6px",letterSpacing:".04em",textTransform:"uppercase"}}>Qty: {p.quantity}{low?" (Low)":""}</span>}
                     </div>
                     <div style={{fontSize:11,color:"#aaa"}}>{p.cat} &nbsp;·&nbsp; {p.spec}</div>
                   </div>
@@ -1539,7 +1689,11 @@ export default function Admin({defaultProducts,onExit}){
                     persist(products.map(x=>x.id===p.id?{...x,price:newPrice,priceHistory:priceHistory.slice(0,5)}:x));
                     showToast("Price updated");
                   }}/>
-                  <div style={{display:"flex",gap:6,flexShrink:0}}>
+                  <div style={{display:"flex",gap:6,flexShrink:0,flexWrap:"wrap"}}>
+                    <button onClick={()=>{setRestockPrefill(p);setTab("purchases");loadPurchases();}}
+                      style={{padding:"4px 10px",fontSize:11,fontWeight:700,border:"1px solid #f59e0b",background:"#fffbeb",color:"#b45309",cursor:"pointer",fontFamily:"inherit"}}>
+                      + Restock
+                    </button>
                     <button onClick={()=>toggleNew(p.id)} style={{padding:"4px 10px",fontSize:11,fontWeight:600,border:"1px solid "+BORDER,background:"#fff",color:p.isNew?RED:"#888",cursor:"pointer",fontFamily:"inherit"}}>
                       {p.isNew?"Remove New":"Mark New"}
                     </button>
@@ -1558,7 +1712,8 @@ export default function Admin({defaultProducts,onExit}){
                     <button onClick={()=>setDelConfirm(p.id)} style={{padding:"4px 12px",fontSize:11,fontWeight:600,border:"1px solid "+BORDER,background:"#fff",color:RED,cursor:"pointer",fontFamily:"inherit"}}>Delete</button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -2169,6 +2324,21 @@ export default function Admin({defaultProducts,onExit}){
             onNewInvoice={()=>setInvoiceData({sourceType:"Direct",name:"",phone:"",email:""})}
             onUpdateStatus={updateInvoiceStatus}
             onDelete={deleteInvoice}
+          />
+        )}
+
+        {/* ══ PURCHASES TAB ══ */}
+        {tab==="purchases"&&(
+          <PurchasesTab
+            purchases={purchases}
+            loading={purchasesLoading}
+            products={products}
+            lowStockProducts={lowStockProducts}
+            prefillProduct={restockPrefill}
+            onClearPrefill={()=>setRestockPrefill(null)}
+            onCreatePurchase={createPurchase}
+            onUpdateStatus={updatePurchaseStatus}
+            onDelete={deletePurchase}
           />
         )}
 

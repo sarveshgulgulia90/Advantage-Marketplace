@@ -317,3 +317,259 @@ export function StoreSettingsTab({ settings, onSave, saving }) {
     </div>
   );
 }
+
+export function PurchasesTab({
+  purchases = [],
+  loading,
+  products = [],
+  lowStockProducts = [],
+  prefillProduct,
+  onClearPrefill,
+  onCreatePurchase,
+  onUpdateStatus,
+  onDelete,
+}) {
+  const [supplierName, setSupplierName] = useState("");
+  const [supplierPhone, setSupplierPhone] = useState("");
+  const [supplierGstin, setSupplierGstin] = useState("");
+  const [supplierInvoiceNo, setSupplierInvoiceNo] = useState("");
+  const [paymentStatus, setPaymentStatus] = useState("Paid");
+  const [notes, setNotes] = useState("");
+  const [addToStock, setAddToStock] = useState(true);
+  const [items, setItems] = useState([{ desc: "", productId: "", qty: 1, unitCost: "", amount: "", updateSellPrice: "" }]);
+  const [saving, setSaving] = useState(false);
+  const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+
+  useEffect(() => {
+    if (prefillProduct) {
+      setItems([{
+        productId: prefillProduct._id || String(prefillProduct.id || ""),
+        desc: prefillProduct.name,
+        qty: Math.max(1, (Number(prefillProduct.lowStockAt) || 3) * 2),
+        unitCost: "",
+        amount: "",
+        updateSellPrice: "",
+      }]);
+      if (onClearPrefill) onClearPrefill();
+    }
+  }, [prefillProduct]);
+
+  function addRowFromProduct(p) {
+    setItems(prev => {
+      const clean = prev.filter(r => r.desc.trim() || r.unitCost);
+      return [
+        ...clean,
+        {
+          productId: p._id || String(p.id || ""),
+          desc: p.name,
+          qty: Math.max(1, (Number(p.lowStockAt) || 3) * 2),
+          unitCost: "",
+          amount: "",
+          updateSellPrice: "",
+        },
+      ];
+    });
+  }
+
+  function updateItem(i, field, val) {
+    setItems(prev => {
+      const next = [...prev];
+      next[i] = { ...next[i], [field]: val };
+      if (field === "desc") {
+        const match = products.find(p => p.name.toLowerCase() === val.trim().toLowerCase());
+        if (match) next[i].productId = match._id || String(match.id || "");
+      }
+      if (field === "qty" || field === "unitCost") {
+        const qty = parseFloat(next[i].qty) || 0;
+        const cost = parseFloat(next[i].unitCost) || 0;
+        next[i].amount = cost ? (qty * cost).toFixed(2) : "";
+      }
+      return next;
+    });
+  }
+
+  const totalCost = items.reduce((s, it) => s + (parseFloat(it.amount) || 0), 0);
+
+  async function submitPurchase() {
+    if (!supplierName.trim()) return;
+    const validItems = items.filter(it => it.desc.trim());
+    if (!validItems.length) return;
+    setSaving(true);
+    const ok = await onCreatePurchase({
+      supplierName: supplierName.trim(),
+      supplierPhone: supplierPhone.trim(),
+      supplierGstin: supplierGstin.trim().toUpperCase(),
+      supplierInvoiceNo: supplierInvoiceNo.trim(),
+      paymentStatus,
+      notes: notes.trim(),
+      addToStock,
+      items: validItems,
+    });
+    if (ok) {
+      setSupplierName("");
+      setSupplierPhone("");
+      setSupplierGstin("");
+      setSupplierInvoiceNo("");
+      setNotes("");
+      setItems([{ desc: "", productId: "", qty: 1, unitCost: "", amount: "", updateSellPrice: "" }]);
+    }
+    setSaving(false);
+  }
+
+  const filtered = purchases.filter(pur => {
+    if (statusFilter !== "All" && pur.paymentStatus !== statusFilter) return false;
+    if (!q.trim()) return true;
+    const term = q.trim().toLowerCase();
+    return (
+      (pur.purchaseNo || "").toLowerCase().includes(term) ||
+      (pur.supplierName || "").toLowerCase().includes(term) ||
+      (pur.supplierInvoiceNo || "").toLowerCase().includes(term) ||
+      (pur.items || []).some(it => (it.desc || "").toLowerCase().includes(term))
+    );
+  });
+
+  const inp = { width: "100%", border: "1px solid " + BORDER, padding: "8px 10px", fontSize: 12, fontFamily: "inherit", outline: "none", color: "#111", background: "#fff" };
+
+  return (
+    <div>
+      {/* Low Stock Reorder Alert Strip */}
+      {lowStockProducts.length > 0 && (
+        <div style={{ background: "#fffbeb", border: "1px solid #fcd34d", padding: "14px 18px", marginBottom: 18 }}>
+          <div style={{ fontWeight: 700, fontSize: 13, color: "#92400e", marginBottom: 8 }}>
+            Low Stock & Out-of-Stock Alerts ({lowStockProducts.length}) — Click to quick-add to restock bill:
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {lowStockProducts.map(p => (
+              <button key={p.id || p._id} onClick={() => addRowFromProduct(p)}
+                style={{ background: "#fff", border: "1px solid #f59e0b", color: "#92400e", padding: "5px 11px", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                + Restock {p.name} ({p.inStock === false ? "Out" : `Qty: ${p.quantity}`})
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* New Supplier Purchase Form */}
+      <div style={{ background: "#fff", border: "1px solid " + BORDER, padding: 20, marginBottom: 22 }}>
+        <div style={{ fontWeight: 700, fontSize: 15, color: NAVY, marginBottom: 4 }}>Record Supplier Purchase / Stock In</div>
+        <div style={{ fontSize: 12, color: "#888", marginBottom: 16 }}>Log distributor invoices and automatically restock matching store products.</div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr 1fr 1fr", gap: 10, marginBottom: 12 }}>
+          <input value={supplierName} onChange={e => setSupplierName(e.target.value)} placeholder="Supplier / Distributor Name *" style={inp} />
+          <input value={supplierPhone} onChange={e => setSupplierPhone(e.target.value)} placeholder="Supplier Phone" style={inp} />
+          <input value={supplierGstin} onChange={e => setSupplierGstin(e.target.value.toUpperCase())} placeholder="Supplier GSTIN" style={inp} />
+          <input value={supplierInvoiceNo} onChange={e => setSupplierInvoiceNo(e.target.value)} placeholder="Supplier Bill No." style={inp} />
+          <select value={paymentStatus} onChange={e => setPaymentStatus(e.target.value)} style={inp}>
+            {["Paid", "Partial", "Credit / Due"].map(s => <option key={s}>{s}</option>)}
+          </select>
+        </div>
+
+        <datalist id="purchase-catalog">
+          {products.map(p => <option key={p.id || p._id} value={p.name}>{p.price}</option>)}
+        </datalist>
+
+        <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 10 }}>
+          <thead>
+            <tr style={{ background: NAVY }}>
+              {["Product / Item", "Qty (+Stock)", "Unit Cost (Rs.)", "New Sell Price (opt)", "Amount (Rs.)", ""].map(h => (
+                <td key={h} style={{ padding: "7px 8px", fontSize: 10, fontWeight: 700, color: "#fff", textTransform: "uppercase", letterSpacing: ".05em", textAlign: h.includes("Qty") || h.includes("Cost") || h.includes("Amount") ? "right" : "left" }}>{h}</td>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((it, i) => (
+              <tr key={i} style={{ borderBottom: "1px solid " + BORDER }}>
+                <td style={{ padding: "6px 4px", width: "32%" }}>
+                  <input list="purchase-catalog" value={it.desc} onChange={e => updateItem(i, "desc", e.target.value)} placeholder="Product name or part" style={inp} />
+                </td>
+                <td style={{ padding: "6px 4px", width: "12%" }}>
+                  <input type="number" min="1" value={it.qty} onChange={e => updateItem(i, "qty", e.target.value)} style={{ ...inp, textAlign: "right" }} />
+                </td>
+                <td style={{ padding: "6px 4px", width: "18%" }}>
+                  <input type="number" value={it.unitCost} onChange={e => updateItem(i, "unitCost", e.target.value)} placeholder="0" style={{ ...inp, textAlign: "right" }} />
+                </td>
+                <td style={{ padding: "6px 4px", width: "18%" }}>
+                  <input value={it.updateSellPrice} onChange={e => updateItem(i, "updateSellPrice", e.target.value)} placeholder="Leave blank to keep" style={inp} />
+                </td>
+                <td style={{ padding: "6px 4px", width: "15%" }}>
+                  <input value={it.amount ? "Rs." + formatRupees(parseFloat(it.amount)) : ""} readOnly style={{ ...inp, background: "#f5f7fa", textAlign: "right", fontWeight: 600, color: NAVY }} />
+                </td>
+                <td style={{ padding: "6px 4px", width: "5%", textAlign: "center" }}>
+                  {items.length > 1 && <button onClick={() => setItems(p => p.filter((_, idx) => idx !== i))} style={{ background: "none", border: "none", color: RED, fontSize: 16, cursor: "pointer", fontWeight: 700 }}>×</button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+            <button onClick={() => setItems(p => [...p, { desc: "", productId: "", qty: 1, unitCost: "", amount: "", updateSellPrice: "" }])}
+              style={{ background: "#fff", border: "1px solid " + BORDER, color: NAVY, padding: "7px 14px", fontSize: 11, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+              + Add Item
+            </button>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: NAVY, cursor: "pointer" }}>
+              <input type="checkbox" checked={addToStock} onChange={e => setAddToStock(e.target.checked)} style={{ accentColor: NAVY }} />
+              Add received quantities to store inventory immediately
+            </label>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <div style={{ fontSize: 15, fontWeight: 800, color: NAVY }}>Total Spend: ₹{formatRupees(totalCost)}</div>
+            <button onClick={submitPurchase} disabled={!supplierName.trim() || saving}
+              style={{ background: supplierName.trim() ? NAVY : "#ccc", color: "#fff", border: "none", padding: "10px 22px", fontSize: 12, fontWeight: 700, cursor: supplierName.trim() ? "pointer" : "not-allowed", fontFamily: "inherit" }}>
+              {saving ? "Saving..." : "Save Purchase & Restock"}
+            </button>
+          </div>
+        </div>
+        <input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Notes (e.g. Paid via NEFT / Guwahati distributor)" style={{ ...inp, marginTop: 10 }} />
+      </div>
+
+      {/* Purchase History */}
+      <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search supplier, purchase no., supplier bill no., or product..."
+          style={{ ...inp, flex: 1, minWidth: 220 }} />
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ ...inp, width: 160 }}>
+          {["All", "Paid", "Partial", "Credit / Due"].map(s => <option key={s}>{s}</option>)}
+        </select>
+      </div>
+
+      {loading && <div style={{ textAlign: "center", padding: 36, color: "#aaa", fontSize: 13 }}>Loading purchases...</div>}
+      {!loading && filtered.length === 0 && (
+        <div style={{ textAlign: "center", padding: 40, background: "#fff", border: "1px solid " + BORDER, color: "#aaa", fontSize: 13 }}>No supplier purchases recorded yet.</div>
+      )}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {filtered.map(pur => (
+          <div key={pur._id || pur.purchaseNo} style={{ background: "#fff", border: "1px solid " + BORDER, padding: "14px 16px", display: "flex", justifyContent: "space-between", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 240 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4, flexWrap: "wrap" }}>
+                <span style={{ fontWeight: 800, fontSize: 13, color: NAVY, fontFamily: "monospace" }}>{pur.purchaseNo}</span>
+                <span style={{ fontWeight: 700, fontSize: 13, color: "#222" }}>{pur.supplierName}</span>
+                {pur.supplierInvoiceNo && <span style={{ fontSize: 11, color: "#666", background: "#f0f2f8", padding: "1px 7px" }}>Bill: {pur.supplierInvoiceNo}</span>}
+                <span style={{ fontSize: 11, color: "#888" }}>{pur.date}</span>
+                {pur.stockAdded && <span style={{ fontSize: 10, color: "#16a34a", fontWeight: 700, background: "#f0fdf4", border: "1px solid #86efac", padding: "1px 6px" }}>Stock Added</span>}
+              </div>
+              <div style={{ fontSize: 12, color: "#555" }}>
+                {(pur.items || []).map(it => `${it.desc} ×${it.qty}${it.unitCost ? ` (@ Rs.${formatRupees(it.unitCost)})` : ""}`).join(" · ")}
+              </div>
+              {pur.notes && <div style={{ fontSize: 11, color: "#888", marginTop: 3, fontStyle: "italic" }}>{pur.notes}</div>}
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <strong style={{ fontSize: 15, color: NAVY }}>₹{formatRupees(pur.totalAmount || 0)}</strong>
+              <select value={pur.paymentStatus} onChange={e => onUpdateStatus(pur, e.target.value)} style={{ border: "1px solid " + BORDER, padding: "5px 8px", fontSize: 11, fontWeight: 600, background: "#fff" }}>
+                {["Paid", "Partial", "Credit / Due"].map(s => <option key={s}>{s}</option>)}
+              </select>
+              <button onClick={() => window.confirm(`Delete purchase ${pur.purchaseNo}?`) && onDelete(pur)}
+                style={{ background: "#fff", color: RED, border: "1px solid " + BORDER, padding: "6px 10px", fontSize: 11, cursor: "pointer", fontFamily: "inherit" }}>
+                Delete
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
