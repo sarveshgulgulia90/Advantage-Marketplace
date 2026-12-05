@@ -304,21 +304,92 @@ function SeedBanner({products}){
   );
 }
 
+/* ─── Invoice Helpers ────────────────────────────────────────────── */
+function parsePriceNumber(val){
+  if(val===null||val===undefined||val==="")return"";
+  const num=parseFloat(String(val).replace(/[^0-9.]/g,""));
+  return Number.isFinite(num)?num:"";
+}
+
+function buildCatalogLookup(products=[],pcPrices={}){
+  const list=[];
+  const seen=new Set();
+  for(const p of products){
+    const rate=parsePriceNumber(p.price);
+    if(p.name&&rate!==""&&!seen.has(p.name.toLowerCase())){
+      seen.add(p.name.toLowerCase());
+      list.push({name:p.name,rate});
+    }
+  }
+  for(const [cat,items] of Object.entries(pcPrices||{})){
+    if(!Array.isArray(items))continue;
+    for(const c of items){
+      const rate=parsePriceNumber(c.price);
+      if(c.name&&rate!==""){
+        const label=`${cat}: ${c.name}`;
+        if(!seen.has(c.name.toLowerCase())){seen.add(c.name.toLowerCase());list.push({name:c.name,rate});}
+        if(!seen.has(label.toLowerCase())){seen.add(label.toLowerCase());list.push({name:label,rate});}
+      }
+    }
+  }
+  return list;
+}
+
+function buildInitialInvoiceItems(inq,products=[],pcPrices={}){
+  const msg=inq?.message||"";
+  const prodName=(inq?.product||"").trim();
+
+  // 1. Parse multi-line itemized requests such as Custom PC Builds ("GPU: RTX 4060 Ti (Rs.45,000)")
+  const parsedLines=[];
+  for(const rawLine of msg.split(/\r?\n/)){
+    const line=rawLine.trim();
+    if(!line||/^(estimated\s+total|total)\s*:/i.test(line))continue;
+    const m=line.match(/^(.+?)\s*\(\s*(?:(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d+)?)|(Free|Included))\s*\)\s*$/i);
+    if(m){
+      const desc=m[1].trim();
+      const rate=m[3]?0:parsePriceNumber(m[2]);
+      if(desc&&rate!==""){
+        parsedLines.push({desc,qty:1,rate:String(rate),amount:Number(rate).toFixed(2)});
+      }
+    }
+  }
+  if(parsedLines.length>0)return parsedLines;
+
+  // 2. Explicit estimatedCost (e.g. Service / Repair jobs)
+  if(inq?.estimatedCost!==undefined&&inq?.estimatedCost!==null&&inq?.estimatedCost!==""){
+    const rate=parsePriceNumber(inq.estimatedCost);
+    if(rate!==""){
+      return[{desc:prodName||"Service",qty:1,rate:String(rate),amount:Number(rate).toFixed(2)}];
+    }
+  }
+
+  // 3. Match product or component price from catalog
+  const norm=s=>s.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+  const targetNorm=norm(prodName);
+  if(targetNorm){
+    const catalog=buildCatalogLookup(products,pcPrices);
+    const matched=
+      catalog.find(c=>norm(c.name)===targetNorm)||
+      catalog.find(c=>targetNorm.includes(norm(c.name))||(targetNorm.length>=8&&norm(c.name).includes(targetNorm)));
+    if(matched){
+      return[{desc:prodName||matched.name,qty:1,rate:String(matched.rate),amount:Number(matched.rate).toFixed(2)}];
+    }
+  }
+
+  return[{desc:prodName,qty:1,rate:"",amount:""}];
+}
+
 /* ─── Invoice Modal ──────────────────────────────────────────────── */
-function InvoiceModal({inq,onClose}){
+function InvoiceModal({inq,products=[],pcPrices={},onClose}){
   const NAVY="#0B1F5E",RED="#CC1A1A",BORDER="#e2e4ea";
   const API=import.meta.env.VITE_API_URL||"http://localhost:5000/api";
   const BTKN=import.meta.env.VITE_ADMIN_TOKEN||"advantage_admin_secret_2025";
-  const[items,setItems]=useState([{
-    desc:inq.product||"",
-    qty:1,
-    rate:inq.estimatedCost?String(inq.estimatedCost):"",
-    amount:inq.estimatedCost?String(inq.estimatedCost):""
-  }]);
+  const catalog=buildCatalogLookup(products,pcPrices);
+  const[items,setItems]=useState(()=>buildInitialInvoiceItems(inq,products,pcPrices));
   const[invNo]=useState("INV-"+Date.now().toString().slice(-6));
   const[date]=useState(new Date().toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"}));
   const[notes,setNotes]=useState("Thank you for your business. Payment due on receipt.");
-  const[gst,setGst]=useState(false);
+  const[gst,setGst]=useState(true);
   const[emailTo,setEmailTo]=useState(inq.email||"");
   const[emailStatus,setEmailStatus]=useState("");
   const[emailSending,setEmailSending]=useState(false);
@@ -330,7 +401,7 @@ function InvoiceModal({inq,onClose}){
       const res=await fetch(API+"/email/invoice",{
         method:"POST",
         headers:{"Content-Type":"application/json","x-admin-token":BTKN},
-        body:JSON.stringify({to:emailTo,customerName:inq.name,phone:inq.phone,invNo,date,items,subtotal,gstAmt,total,gst,notes})
+        body:JSON.stringify({to:emailTo,customerName:inq.name,phone:inq.phone,invNo,date,items,subtotal,cgstAmt,sgstAmt,gstAmt,total,gst,notes})
       });
       const d=await res.json();
       if(!res.ok)throw new Error(d.error||"Failed");
@@ -343,7 +414,15 @@ function InvoiceModal({inq,onClose}){
     setItems(prev=>{
       const updated=[...prev];
       updated[i]={...updated[i],[field]:val};
-      if(field==="qty"||field==="rate"){
+      if(field==="desc"){
+        const match=catalog.find(c=>c.name.toLowerCase()===val.trim().toLowerCase());
+        if(match){
+          updated[i].rate=String(match.rate);
+          const qty=parseFloat(updated[i].qty)||1;
+          updated[i].qty=qty;
+          updated[i].amount=(qty*match.rate).toFixed(2);
+        }
+      }else if(field==="qty"||field==="rate"){
         const qty=parseFloat(updated[i].qty)||0;
         const rate=parseFloat(updated[i].rate)||0;
         updated[i].amount=(qty*rate).toFixed(2);
@@ -356,8 +435,13 @@ function InvoiceModal({inq,onClose}){
   function removeItem(i){setItems(prev=>prev.filter((_,idx)=>idx!==i));}
 
   const subtotal=items.reduce((s,it)=>s+(parseFloat(it.amount)||0),0);
-  const gstAmt=gst?subtotal*0.18:0;
+  const cgstAmt=gst?Math.round(subtotal*0.09*100)/100:0;
+  const sgstAmt=gst?Math.round(subtotal*0.09*100)/100:0;
+  const gstAmt=cgstAmt+sgstAmt;
   const total=subtotal+gstAmt;
+  const fmtMoney=v=>v.toLocaleString("en-IN",v%1===0?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2});
+  const subtotalDisplay=fmtMoney(subtotal);
+  const totalDisplay=fmtMoney(total);
 
   function printInvoice(){
     const rows=items.map((it,i)=>`
@@ -366,13 +450,13 @@ function InvoiceModal({inq,onClose}){
         <td style="padding:8px 12px;border:1px solid #ddd;">${it.desc}</td>
         <td style="padding:8px 12px;border:1px solid #ddd;text-align:center;">${it.qty}</td>
         <td style="padding:8px 12px;border:1px solid #ddd;text-align:center;">Nos</td>
-        <td style="padding:8px 12px;border:1px solid #ddd;text-align:right;">Rs.${parseFloat(it.rate||0).toLocaleString()}</td>
-        <td style="padding:8px 12px;border:1px solid #ddd;text-align:right;font-weight:600;">Rs.${parseFloat(it.amount||0).toLocaleString()}</td>
+        <td style="padding:8px 12px;border:1px solid #ddd;text-align:right;">Rs.${parseFloat(it.rate||0).toLocaleString("en-IN")}</td>
+        <td style="padding:8px 12px;border:1px solid #ddd;text-align:right;font-weight:600;">Rs.${parseFloat(it.amount||0).toLocaleString("en-IN")}</td>
       </tr>`
     ).join("");
 
-    const cgst=gst?(subtotal*0.09).toFixed(2):"0";
-    const sgst=gst?(subtotal*0.09).toFixed(2):"0";
+    const cgst=cgstAmt.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+    const sgst=sgstAmt.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 
     // Amount in words
     function toWords(n){
@@ -497,7 +581,7 @@ function InvoiceModal({inq,onClose}){
       <!-- Empty rows for spacing -->
       ${items.length<5?Array(5-items.length).fill('<tr><td style="padding:8px 12px;border:1px solid #ddd;">&nbsp;</td><td style="border:1px solid #ddd;"></td><td style="border:1px solid #ddd;"></td><td style="border:1px solid #ddd;"></td><td style="border:1px solid #ddd;"></td><td style="border:1px solid #ddd;"></td></tr>').join(""):""}
     </tbody>
-${gst?"<tfoot><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px 12px;border:1px solid #ddd;font-weight:600;text-align:right;'>Taxable Amount</td><td style='padding:8px 12px;border:1px solid #ddd;text-align:right;font-weight:600;'>Rs."+subtotal.toLocaleString()+"</td></tr><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>CGST @ 9%</td><td style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>Rs."+cgst+"</td></tr><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>SGST @ 9%</td><td style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>Rs."+sgst+"</td></tr></tfoot>":""}
+${gst?"<tfoot><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px 12px;border:1px solid #ddd;font-weight:600;text-align:right;'>Taxable Amount</td><td style='padding:8px 12px;border:1px solid #ddd;text-align:right;font-weight:600;'>Rs."+subtotalDisplay+"</td></tr><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>CGST @ 9%</td><td style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>Rs."+cgst+"</td></tr><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>SGST @ 9%</td><td style='padding:8px 12px;border:1px solid #ddd;text-align:right;'>Rs."+sgst+"</td></tr></tfoot>":""}
   </table>
 
   <!-- Total + Amount in Words -->
@@ -509,9 +593,9 @@ ${gst?"<tfoot><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px
     </div>
     <div class="totals-table">
       <table>
-        <tr><td>Sub Total</td><td>Rs.${subtotal.toLocaleString()}</td></tr>
+        <tr><td>Sub Total</td><td>Rs.${subtotalDisplay}</td></tr>
         ${gst?"<tr><td>CGST (9%)</td><td>Rs."+cgst+"</td></tr><tr><td>SGST (9%)</td><td>Rs."+sgst+"</td></tr>":""}
-        <tr class="grand-total"><td colspan="2" style="padding:10px 14px;"><table style="width:100%;border:none;"><tr><td style="padding:0;border:none;color:#fff;font-weight:900;font-size:14px;">GRAND TOTAL</td><td style="padding:0;border:none;color:#fff;font-weight:900;font-size:14px;text-align:right;">Rs.${total.toLocaleString()}</td></tr></table></td></tr>
+        <tr class="grand-total"><td colspan="2" style="padding:10px 14px;"><table style="width:100%;border:none;"><tr><td style="padding:0;border:none;color:#fff;font-weight:900;font-size:14px;">GRAND TOTAL</td><td style="padding:0;border:none;color:#fff;font-weight:900;font-size:14px;text-align:right;">Rs.${totalDisplay}</td></tr></table></td></tr>
       </table>
     </div>
   </div>
@@ -582,6 +666,9 @@ ${gst?"<tfoot><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px
           {/* Line Items */}
           <div style={{marginBottom:16}}>
             <div style={{fontSize:10,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",color:"#888",marginBottom:10}}>Items</div>
+            <datalist id="invoice-catalog">
+              {catalog.map(c=><option key={c.name} value={c.name}>{`Rs.${c.rate.toLocaleString("en-IN")}`}</option>)}
+            </datalist>
             <table style={{width:"100%",borderCollapse:"collapse"}}>
               <thead>
                 <tr style={{background:NAVY}}>
@@ -594,7 +681,7 @@ ${gst?"<tfoot><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px
                 {items.map((it,i)=>(
                   <tr key={i} style={{borderBottom:"1px solid "+BORDER}}>
                     <td style={{padding:"8px 6px",width:"44%"}}>
-                      <input value={it.desc} onChange={e=>updateItem(i,"desc",e.target.value)} placeholder="Product / Service description" style={inp} onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
+                      <input list="invoice-catalog" value={it.desc} onChange={e=>updateItem(i,"desc",e.target.value)} placeholder="Product / Service description" style={inp} onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
                     </td>
                     <td style={{padding:"8px 6px",width:"10%"}}>
                       <input type="number" value={it.qty} onChange={e=>updateItem(i,"qty",e.target.value)} style={{...inp,textAlign:"right"}} onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
@@ -603,7 +690,7 @@ ${gst?"<tfoot><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px
                       <input type="number" value={it.rate} onChange={e=>updateItem(i,"rate",e.target.value)} placeholder="0" style={{...inp,textAlign:"right"}} onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
                     </td>
                     <td style={{padding:"8px 6px",width:"18%"}}>
-                      <input value={it.amount?"Rs."+parseFloat(it.amount).toLocaleString():""} readOnly style={{...inp,background:"#f5f7fa",textAlign:"right",color:NAVY,fontWeight:600,cursor:"default"}}/>
+                      <input value={it.amount!==""?"Rs."+parseFloat(it.amount).toLocaleString("en-IN"):""} readOnly style={{...inp,background:"#f5f7fa",textAlign:"right",color:NAVY,fontWeight:600,cursor:"default"}}/>
                     </td>
                     <td style={{padding:"8px 6px",width:"10%",textAlign:"center"}}>
                       {items.length>1&&<button onClick={()=>removeItem(i)} style={{background:"none",border:"none",color:RED,fontSize:16,cursor:"pointer",fontWeight:700,lineHeight:1}}>×</button>}
@@ -621,23 +708,31 @@ ${gst?"<tfoot><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px
               <div style={{fontSize:10,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",color:"#888",marginBottom:6}}>Notes</div>
               <textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={3} style={{...inp,resize:"vertical",padding:"8px 10px",fontSize:12}}
                 onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
-              <label style={{display:"flex",alignItems:"center",gap:6,marginTop:10,cursor:"pointer",fontSize:12,fontWeight:500,color:NAVY}}>
+              <label style={{display:"flex",alignItems:"center",gap:6,marginTop:10,cursor:"pointer",fontSize:12,fontWeight:600,color:NAVY}}>
                 <input type="checkbox" checked={gst} onChange={e=>setGst(e.target.checked)} style={{accentColor:NAVY,width:14,height:14}}/>
-                Apply GST (18%)
+                Apply GST (CGST 9% + SGST 9% = 18%)
               </label>
             </div>
-            <div style={{minWidth:240,background:"#f5f7fa",border:"1px solid "+BORDER,padding:"14px 18px"}}>
+            <div style={{minWidth:260,background:"#f5f7fa",border:"1px solid "+BORDER,padding:"14px 18px"}}>
               <div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"6px 0",borderBottom:"1px solid "+BORDER}}>
                 <span style={{color:"#555"}}>Subtotal</span>
-                <span style={{fontWeight:600,color:NAVY}}>Rs.{subtotal.toLocaleString()}</span>
+                <span style={{fontWeight:600,color:NAVY}}>Rs.{subtotalDisplay}</span>
               </div>
-              {gst&&<div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"6px 0",borderBottom:"1px solid "+BORDER}}>
-                <span style={{color:"#555"}}>GST 18%</span>
-                <span style={{fontWeight:600,color:NAVY}}>Rs.{gstAmt.toFixed(2)}</span>
-              </div>}
+              {gst&&(
+                <>
+                  <div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"6px 0",borderBottom:"1px solid "+BORDER}}>
+                    <span style={{color:"#555"}}>CGST (9%)</span>
+                    <span style={{fontWeight:600,color:NAVY}}>Rs.{cgstAmt.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
+                  </div>
+                  <div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"6px 0",borderBottom:"1px solid "+BORDER}}>
+                    <span style={{color:"#555"}}>SGST (9%)</span>
+                    <span style={{fontWeight:600,color:NAVY}}>Rs.{sgstAmt.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
+                  </div>
+                </>
+              )}
               <div style={{display:"flex",justifyContent:"space-between",fontSize:16,fontWeight:800,padding:"10px 0",color:NAVY}}>
                 <span>Total</span>
-                <span>Rs.{total.toLocaleString()}</span>
+                <span>Rs.{totalDisplay}</span>
               </div>
             </div>
           </div>
@@ -656,10 +751,10 @@ ${gst?"<tfoot><tr style='background:#f5f7fa;'><td colspan='5' style='padding:8px
               <a href={"https://wa.me/91"+inq.phone.replace(/[^0-9]/g,"")+"?text="+encodeURIComponent(
                 "Hi "+inq.name+", please find your invoice from Advantage Silchar.\n\n"+
                 "Invoice No: "+invNo+"\nDate: "+date+"\n\n"+
-                items.filter(it=>it.desc).map(it=>"- "+it.desc+" x"+it.qty+" = Rs."+parseFloat(it.amount||0).toLocaleString()).join("\n")+
-                "\n\nSubtotal: Rs."+subtotal.toLocaleString()+
-                (gst?"\nGST (18%): Rs."+gstAmt.toFixed(2):"")+
-                "\nTotal: Rs."+total.toLocaleString()+
+                items.filter(it=>it.desc).map(it=>"- "+it.desc+" x"+it.qty+" = Rs."+parseFloat(it.amount||0).toLocaleString("en-IN")).join("\n")+
+                "\n\nSubtotal: Rs."+subtotalDisplay+
+                (gst?"\nCGST (9%): Rs."+cgstAmt.toFixed(2)+"\nSGST (9%): Rs."+sgstAmt.toFixed(2):"")+
+                "\nTotal: Rs."+totalDisplay+
                 "\n\nThank you for choosing Advantage Silchar!\n" + STORE_ADDRESS + ". Call: 9435070738"
               )} target="_blank" rel="noreferrer"
                 style={{background:"#25D366",color:"#fff",padding:"8px 16px",fontSize:11,fontWeight:700,textDecoration:"none",whiteSpace:"nowrap",display:"block",textAlign:"center"}}>
@@ -2343,7 +2438,7 @@ export default function Admin({defaultProducts,onExit}){
       </div>
 
       {/* Invoice Modal */}
-      {invoiceData&&<InvoiceModal inq={invoiceData} onClose={()=>setInvoiceData(null)}/>}
+      {invoiceData&&<InvoiceModal inq={invoiceData} products={products} pcPrices={pcPrices} onClose={()=>setInvoiceData(null)}/>}
 
 
         {/* ══ REVIEWS TAB ══ */}

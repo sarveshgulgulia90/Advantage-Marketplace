@@ -5,7 +5,9 @@ const adminAuth  = require("../middleware/auth");
 
 // POST /api/email/invoice — admin sends invoice email to customer
 router.post("/invoice", adminAuth, async (req, res) => {
-  const { to, customerName, invNo, date, items, subtotal, gstAmt, total, gst, notes, phone } = req.body;
+  const { to, customerName, invNo, date, items, subtotal, cgstAmt, sgstAmt, gstAmt, total, gst, notes, phone } = req.body;
+  const cgstVal = parseFloat(cgstAmt ?? (gst ? (parseFloat(gstAmt || 0) / 2) : 0)).toFixed(2);
+  const sgstVal = parseFloat(sgstAmt ?? (gst ? (parseFloat(gstAmt || 0) / 2) : 0)).toFixed(2);
 
   if (!to || !customerName) {
     return res.status(400).json({ error: "Recipient email and name required" });
@@ -81,7 +83,7 @@ router.post("/invoice", adminAuth, async (req, res) => {
         <td style="padding:8px 14px;font-size:13px;color:#555;border-bottom:1px solid #f0f0f0;">Subtotal</td>
         <td style="padding:8px 14px;font-size:13px;font-weight:600;color:#0B1F5E;text-align:right;border-bottom:1px solid #f0f0f0;">Rs.${parseFloat(subtotal||0).toLocaleString()}</td>
       </tr>
-      ${gst ? `<tr><td style="padding:8px 14px;font-size:13px;color:#555;border-bottom:1px solid #f0f0f0;">GST (18%)</td><td style="padding:8px 14px;font-size:13px;font-weight:600;color:#0B1F5E;text-align:right;border-bottom:1px solid #f0f0f0;">Rs.${parseFloat(gstAmt||0).toFixed(2)}</td></tr>` : ""}
+      ${gst ? `<tr><td style="padding:8px 14px;font-size:13px;color:#555;border-bottom:1px solid #f0f0f0;">CGST (9%)</td><td style="padding:8px 14px;font-size:13px;font-weight:600;color:#0B1F5E;text-align:right;border-bottom:1px solid #f0f0f0;">Rs.${cgstVal}</td></tr><tr><td style="padding:8px 14px;font-size:13px;color:#555;border-bottom:1px solid #f0f0f0;">SGST (9%)</td><td style="padding:8px 14px;font-size:13px;font-weight:600;color:#0B1F5E;text-align:right;border-bottom:1px solid #f0f0f0;">Rs.${sgstVal}</td></tr>` : ""}
       <tr style="background:#0B1F5E;">
         <td style="padding:12px 14px;font-size:15px;font-weight:700;color:#fff;">Total</td>
         <td style="padding:12px 14px;font-size:15px;font-weight:700;color:#fff;text-align:right;">Rs.${parseFloat(total||0).toLocaleString()}</td>
