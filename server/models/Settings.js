@@ -12,10 +12,11 @@ const settingsSchema = new mongoose.Schema({
   ifsc:           { type: String, default: "" },
   defaultHsn:     { type: String, default: "8471" },
   serviceSac:     { type: String, default: "9987" },
-  invoicePrefix:  { type: String, default: "ADV" },
-  invoiceCounter: { type: Number, default: 0 },
-  holidayClosed:  { type: Boolean, default: false },
-  holidayReason:  { type: String, default: "" },
+  invoicePrefix:    { type: String, default: "ADV" },
+  invoiceCounter:   { type: Number, default: 0 },
+  quotationCounter: { type: Number, default: 0 },
+  holidayClosed:    { type: Boolean, default: false },
+  holidayReason:    { type: String, default: "" },
 }, { timestamps: true });
 
 module.exports = mongoose.models.Settings || mongoose.model("Settings", settingsSchema);

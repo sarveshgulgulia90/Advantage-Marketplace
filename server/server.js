@@ -131,6 +131,7 @@ app.use("/api/reviews",    require("./routes/reviews"));
 app.use("/api/auth",       require("./routes/auth"));
 app.use("/api/orders",     require("./routes/orders"));
 app.use("/api/invoices",   require("./routes/invoices"));
+app.use("/api/quotations", require("./routes/quotations"));
 app.use("/api/purchases",  require("./routes/purchases"));
 app.use("/api/settings",   require("./routes/settings"));
 

@@ -947,23 +947,27 @@ function NewsletterForm(){
 function CompareBar({list,onRemove,onClear,onCompare}){
   if(list.length===0)return null;
   return(
-    <div style={{position:"fixed",bottom:0,left:0,right:0,zIndex:800,background:"#fff",borderTop:"3px solid "+NAVY,boxShadow:"0 -4px 24px rgba(11,31,94,.15)",padding:"14px 32px",display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}}>
-      <div style={{fontSize:12,fontWeight:700,letterSpacing:".06em",textTransform:"uppercase",color:NAVY,flexShrink:0}}>Compare ({list.length})</div>
-      <div style={{display:"flex",gap:10,flex:1,flexWrap:"wrap"}}>
+    <div style={{position:"fixed",bottom:0,left:0,right:0,zIndex:800,background:"#fff",borderTop:"3px solid "+NAVY,boxShadow:"0 -4px 24px rgba(11,31,94,.15)",padding:"12px 24px",display:"flex",alignItems:"center",gap:14,flexWrap:"wrap"}}>
+      <div style={{flexShrink:0}}>
+        <div style={{fontSize:12,fontWeight:800,letterSpacing:".06em",textTransform:"uppercase",color:NAVY}}>Compare ({list.length}/3)</div>
+        {list.length===1&&<div style={{fontSize:11,color:"#64748b"}}>Pick 1–2 more models to compare side by side</div>}
+      </div>
+      <div style={{display:"flex",gap:8,flex:1,flexWrap:"wrap"}}>
         {list.map(p=>(
-          <div key={p.id} style={{display:"flex",alignItems:"center",gap:8,background:"#f0f2f8",border:"1px solid #dde2f0",padding:"6px 12px 6px 8px"}}>
+          <div key={p.id} style={{display:"flex",alignItems:"center",gap:8,background:"#f0f2f8",border:"1px solid #dde2f0",padding:"6px 12px 6px 8px",borderRadius:4}}>
             <span style={{fontSize:18}}>{p.icon}</span>
             <span style={{fontSize:13,fontWeight:600,color:NAVY}}>{p.name}</span>
+            <span style={{fontSize:11,fontWeight:700,color:RED}}>{p.price}</span>
             <button onClick={()=>onRemove(p.id)} style={{background:"none",border:"none",cursor:"pointer",color:"#aaa",fontSize:16,lineHeight:1,padding:0,marginLeft:4}} onMouseEnter={e=>e.target.style.color=RED} onMouseLeave={e=>e.target.style.color="#aaa"}>×</button>
           </div>
         ))}
       </div>
       <div style={{display:"flex",gap:10,flexShrink:0}}>
-        <button onClick={onClear} style={{background:"none",border:"1.5px solid #ddd",color:"#666",padding:"9px 18px",fontSize:12,fontWeight:600,cursor:"pointer"}}>Clear All</button>
+        <button onClick={onClear} style={{background:"none",border:"1.5px solid #ddd",color:"#666",padding:"9px 16px",fontSize:12,fontWeight:600,cursor:"pointer"}}>Clear All</button>
         <button onClick={onCompare} disabled={list.length<2}
-          style={{background:list.length>=2?NAVY:"#ccc",color:"#fff",border:"none",padding:"9px 24px",fontSize:13,fontWeight:700,cursor:list.length>=2?"pointer":"not-allowed",letterSpacing:".04em",textTransform:"uppercase",transition:"background .15s"}}
+          style={{background:list.length>=2?NAVY:"#ccc",color:"#fff",border:"none",padding:"9px 22px",fontSize:13,fontWeight:700,cursor:list.length>=2?"pointer":"not-allowed",letterSpacing:".04em",textTransform:"uppercase",transition:"background .15s"}}
           onMouseEnter={e=>{if(list.length>=2)e.target.style.background=RED;}} onMouseLeave={e=>{if(list.length>=2)e.target.style.background=NAVY;}}>
-          Compare Now
+          {list.length>=2?`Compare (${list.length}) →`:"Select 2+ Models"}
         </button>
       </div>
     </div>
@@ -971,7 +975,7 @@ function CompareBar({list,onRemove,onClear,onCompare}){
 }
 
 // ─── COMPARE MODAL ─────────────────────────────────────────────────
-function CompareModal({list,onClose,onQuote}){
+function CompareModal({list,onClose,onQuote,onAddToCart}){
   const[useCase,setUseCase]=useState("");
   const[aiResult,setAiResult]=useState(null);
   const[aiLoading,setAiLoading]=useState(false);
@@ -1179,7 +1183,12 @@ function CompareModal({list,onClose,onQuote}){
     return badges;
   }
 
-  const allKeys=[...new Set(list.flatMap(p=>Object.keys(p.specs||{})))];
+  const PRIORITY_SPEC_KEYS=["Processor","RAM","Storage","Display","Graphics","Warranty","Battery","Weight","Operating System","Ports","Connectivity"];
+  const rawKeys=[...new Set(list.flatMap(p=>Object.keys(p.specs||{})))];
+  const allKeys=[
+    ...PRIORITY_SPEC_KEYS.filter(k=>rawKeys.includes(k)),
+    ...rawKeys.filter(k=>!PRIORITY_SPEC_KEYS.includes(k)),
+  ];
   const priceWinner=getPriceWinner();
   const ratingColor={"Excellent":"#16a34a","Good":"#0891b2","Average":"#d97706","Not Recommended":"#dc2626"};
 
@@ -1199,9 +1208,9 @@ function CompareModal({list,onClose,onQuote}){
           {/* AI Section */}
           <div style={{background:"#fff",border:"2px solid "+NAVY,padding:"24px 28px",marginBottom:24}}>
             <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:6}}>
-              <span style={{fontSize:20}}></span>
-              <span style={{fontWeight:800,fontSize:17,color:NAVY}}>AI-Powered Recommendation</span>
-              <span style={{fontSize:11,background:"#eef2ff",color:NAVY,padding:"2px 8px",fontWeight:600}}>Powered by Gemini</span>
+              <span style={{fontSize:20}}>✨</span>
+              <span style={{fontWeight:800,fontSize:17,color:NAVY}}>Smart Recommendation</span>
+              <span style={{fontSize:11,background:"#eef2ff",color:NAVY,padding:"2px 8px",fontWeight:600}}>Quick Match</span>
             </div>
             <p style={{fontSize:13,color:"#666",marginBottom:16}}>Tell us what you need — AI will recommend the best product for you.</p>
             <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}}>
@@ -1228,7 +1237,7 @@ function CompareModal({list,onClose,onQuote}){
             {aiResult&&!aiLoading&&(
               <div style={{marginTop:20}}>
                 <div style={{background:NAVY,color:"#fff",padding:"16px 20px",marginBottom:12,display:"flex",alignItems:"center",gap:14}}>
-                  <span style={{fontSize:28}}></span>
+                  <span style={{fontSize:28}}>🏆</span>
                   <div>
                     <div style={{fontSize:11,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",color:"rgba(255,255,255,.5)",marginBottom:4}}>Best for "{useCase}"</div>
                     <div style={{fontWeight:800,fontSize:18}}>{aiResult.winner}</div>
@@ -1244,7 +1253,7 @@ function CompareModal({list,onClose,onQuote}){
                     </div>
                   ))}
                 </div>
-                {aiResult.tip&&<div style={{background:"#fffbeb",border:"1px solid #fde68a",padding:"12px 16px",fontSize:13,color:"#92400e",display:"flex",gap:10,alignItems:"flex-start"}}><span></span><span><strong>Buying Tip:</strong> {aiResult.tip}</span></div>}
+                {aiResult.tip&&<div style={{background:"#fffbeb",border:"1px solid #fde68a",padding:"12px 16px",fontSize:13,color:"#92400e",display:"flex",gap:10,alignItems:"flex-start"}}><span>💡</span><span><strong>Buying Tip:</strong> {aiResult.tip}</span></div>}
               </div>
             )}
           </div>
@@ -1270,11 +1279,19 @@ function CompareModal({list,onClose,onQuote}){
                     <div style={{display:"flex",flexWrap:"wrap",gap:4,justifyContent:"center",marginBottom:10}}>
                       {badges.map((b,i)=><span key={i} style={{background:b.color,color:"#fff",fontSize:9,fontWeight:700,padding:"2px 7px"}}>{b.label}</span>)}
                     </div>
-                    <button onClick={()=>{onClose();onQuote(p);}}
-                      style={{width:"100%",background:NAVY,color:"#fff",border:"none",padding:"8px 0",fontSize:11,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:"pointer",fontFamily:"inherit",transition:"background .15s"}}
-                      onMouseEnter={e=>e.target.style.background=RED} onMouseLeave={e=>e.target.style.background=NAVY}>
-                      Enquire
-                    </button>
+                    <div style={{display:"flex",flexDirection:"column",gap:6}}>
+                      {onAddToCart&&(
+                        <button onClick={()=>{if(p.inStock!==false){onAddToCart(p);onClose();}}} disabled={p.inStock===false}
+                          style={{width:"100%",background:p.inStock===false?"#ccc":RED,color:"#fff",border:"none",padding:"9px 0",fontSize:11,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:p.inStock===false?"not-allowed":"pointer",fontFamily:"inherit"}}>
+                          {p.inStock===false?"Out of Stock":"Add to Cart"}
+                        </button>
+                      )}
+                      <button onClick={()=>{onClose();onQuote(p);}}
+                        style={{width:"100%",background:NAVY,color:"#fff",border:"none",padding:"8px 0",fontSize:11,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:"pointer",fontFamily:"inherit",transition:"background .15s"}}
+                        onMouseEnter={e=>e.target.style.background=RED} onMouseLeave={e=>e.target.style.background=NAVY}>
+                        Enquire
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -1291,12 +1308,20 @@ function CompareModal({list,onClose,onQuote}){
                 </tr>
               </thead>
               <tbody>
-                <tr style={{background:"#f0f2f8",borderBottom:"2px solid #dde2f0"}}>
+                <tr style={{background:"#f0f2f8",borderBottom:"1px solid #dde2f0"}}>
                   <td style={{padding:"14px 20px",fontSize:11,fontWeight:700,letterSpacing:".06em",textTransform:"uppercase",color:"#555"}}>Price</td>
                   {list.map(p=>(
                     <td key={p.id} style={{padding:"14px 18px",textAlign:"center",borderLeft:"1px solid #e8e8e8",fontWeight:800,fontSize:17,color:priceWinner===p.id?"#16a34a":NAVY}}>
                       {p.price}
                       {priceWinner===p.id&&<div style={{fontSize:9,color:"#16a34a",fontWeight:700,marginTop:2}}>BEST PRICE</div>}
+                    </td>
+                  ))}
+                </tr>
+                <tr style={{borderBottom:"2px solid #dde2f0",background:"#fff"}}>
+                  <td style={{padding:"10px 20px",fontSize:11,fontWeight:700,letterSpacing:".06em",textTransform:"uppercase",color:"#777"}}>Availability</td>
+                  {list.map(p=>(
+                    <td key={p.id} style={{padding:"10px 18px",textAlign:"center",borderLeft:"1px solid #e8e8e8",fontSize:12,fontWeight:700,color:p.inStock===false?RED:p.onOrder?"#d97706":"#16a34a"}}>
+                      {p.inStock===false?"Out of Stock":p.onOrder?`On Order (${p.orderDays||"3-5"}d)`:"✓ In Stock · Anand Arcade"}
                     </td>
                   ))}
                 </tr>
@@ -1313,7 +1338,7 @@ function CompareModal({list,onClose,onQuote}){
                         return(
                           <td key={p.id} style={{padding:"12px 18px",textAlign:"center",borderLeft:"1px solid #e8e8e8",fontSize:12,lineHeight:1.55,verticalAlign:"top",fontWeight:isWin?700:400,color:isWin?"#15803d":NAVY,background:isWin?"#f0fdf4":(!allSame&&val!=="—"?"#fffbeb":"transparent")}}>
                             {val}
-                            {isWin&&val!=="—"&&<div style={{fontSize:9,color:"#16a34a",fontWeight:700,marginTop:2}}> BEST</div>}
+                            {isWin&&val!=="—"&&<div style={{fontSize:9,color:"#16a34a",fontWeight:700,marginTop:2}}>✓ BEST</div>}
                           </td>
                         );
                       })}
@@ -1326,7 +1351,7 @@ function CompareModal({list,onClose,onQuote}){
                     <td key={p.id} style={{padding:"13px 18px",textAlign:"left",borderLeft:"1px solid #e8e8e8",verticalAlign:"top"}}>
                       {(p.highlights||[]).filter(Boolean).map((h,i)=>(
                         <div key={i} style={{fontSize:11,color:"#444",marginBottom:4,display:"flex",gap:5,alignItems:"flex-start"}}>
-                          <span style={{color:RED,fontWeight:700,flexShrink:0}}></span>{h}
+                          <span style={{color:RED,fontWeight:700,flexShrink:0}}>✓</span>{h}
                         </div>
                       ))}
                     </td>
@@ -1596,7 +1621,7 @@ function ReviewsSection({productName}){
 }
 
 // ─── PRODUCT PAGE ──────────────────────────────────────────────────
-function ProductPage({p,onBack,onQuote,onViewRelated,onAddToCart}){
+function ProductPage({p,onBack,onQuote,onViewRelated,onAddToCart,onCompare,compareList=[]}){
   useEffect(()=>{window.scrollTo({top:0,behavior:"smooth"});},[p.id]);
   const related=(()=>{
     // Same brand first (match brand in name), then same category, exclude current
@@ -1747,6 +1772,12 @@ function ProductPage({p,onBack,onQuote,onViewRelated,onAddToCart}){
                 onMouseLeave={e=>e.currentTarget.style.background="#f0f2f8"}>
                 Get Quote PDF
               </button>
+              {onCompare&&(
+                <button onClick={()=>onCompare(p)}
+                  style={{background:compareList.some(c=>c.id===p.id)?NAVY:"#f0f2f8",color:compareList.some(c=>c.id===p.id)?"#fff":NAVY,border:"1.5px solid "+(compareList.some(c=>c.id===p.id)?NAVY:"#dde2f0"),padding:"14px 16px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
+                  {compareList.some(c=>c.id===p.id)?"✓ Comparing":"⚖ Compare"}
+                </button>
+              )}
             </div>
             {p.highlights&&p.highlights.length>0&&(
               <div style={{borderTop:"1px solid #e8e8e8",paddingTop:20,marginBottom:24}}>
@@ -1936,14 +1967,19 @@ export default function App(){
     try{localStorage.setItem("advantage_cart",JSON.stringify(next));}catch{}
   }
 
-  function addToCart(p){
-    const existing=cart.find(c=>c.id===p.id);
-    const next=existing
-      ? cart.map(c=>c.id===p.id?{...c,qty:(c.qty||1)+1}:c)
-      : [...cart,{id:p.id,_id:p._id,name:p.name,cat:p.cat,price:p.price,icon:p.icon,image:p.image,specs:p.specs,qty:1}];
+  function addToCart(pOrList){
+    const incoming=Array.isArray(pOrList)?pOrList:[pOrList];
+    if(incoming.length===0)return;
+    let next=[...cart];
+    for(const item of incoming){
+      const existing=next.find(c=>c.id===item.id);
+      next=existing
+        ? next.map(c=>c.id===item.id?{...c,qty:(c.qty||1)+1}:c)
+        : [...next,{id:item.id,_id:item._id,name:item.name,cat:item.cat,price:item.price,icon:item.icon,image:item.image,specs:item.specs,qty:1}];
+    }
     persistCart(next);
-    setCartToast(p.name+" added to cart");
-    setTimeout(()=>setCartToast(""),2400);
+    setCartToast(incoming.length>1?`${incoming.length} PC build items added to cart`:`${incoming[0].name} added to cart`);
+    setTimeout(()=>setCartToast(""),2800);
   }
 
   function updateCartQty(id,delta){
@@ -2081,7 +2117,18 @@ export default function App(){
   })();
   const cur=HERO_SLIDES[slide];
   function scroll(id){document.getElementById(id)?.scrollIntoView({behavior:"smooth"});}
-  function handleCompare(p){setCompareList(l=>l.some(c=>c.id===p.id)?l.filter(c=>c.id!==p.id):[...l,p]);}
+  function handleCompare(p){
+    setCompareList(l=>{
+      if(l.some(c=>c.id===p.id)) return l.filter(c=>c.id!==p.id);
+      if(l.length>=3){
+        setCartToast("Max 3 models can be compared — opening comparison");
+        setCompareOpen(true);
+        setTimeout(()=>setCartToast(""),2800);
+        return l;
+      }
+      return [...l,p];
+    });
+  }
 
   // ── Admin view ──
   if(adminOpen)return(
@@ -2460,7 +2507,7 @@ export default function App(){
       {mobileMenuOpen&&<div onClick={()=>setMobileMenuOpen(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.45)",zIndex:1099}}/>}
 
       {selectedProduct ? (
-        <ProductPage p={selectedProduct} onBack={()=>{setSelectedProduct(null);window.scrollTo({top:0});}} onQuote={setModal} onAddToCart={addToCart} onViewRelated={p=>{setSelectedProduct(p);window.scrollTo({top:0});}}/>
+        <ProductPage p={selectedProduct} onBack={()=>{setSelectedProduct(null);window.scrollTo({top:0});}} onQuote={setModal} onAddToCart={addToCart} onCompare={handleCompare} compareList={compareList} onViewRelated={p=>{setSelectedProduct(p);window.scrollTo({top:0});}}/>
       ) : (
         <>
           {/* HERO */}
@@ -2951,9 +2998,9 @@ export default function App(){
         </>
       )}
 
-      {compareOpen&&<CompareModal list={compareList} onClose={()=>setCompareOpen(false)} onQuote={setModal}/>}
+      {compareOpen&&<CompareModal list={compareList} onClose={()=>setCompareOpen(false)} onQuote={setModal} onAddToCart={addToCart}/>}
       {modal&&<QuoteModal product={modal} onClose={()=>setModal(null)}/>}
-      {pcBuilderOpen&&<PCBuilder onClose={()=>setPcBuilderOpen(false)} onEnquire={setModal}/>}
+      {pcBuilderOpen&&<PCBuilder products={products} onAddToCart={items=>{addToCart(items);setPcBuilderOpen(false);setCartOpen(true);}} onClose={()=>setPcBuilderOpen(false)}/>}
       {repairOpen&&<RepairModal onClose={()=>setRepairOpen(false)}/>}
       {serviceTrackerOpen&&<TrackingWarrantyModal initialTab={trackerTab} onClose={()=>setServiceTrackerOpen(false)}/>}
       {bulkQuoteOpen&&<BulkQuoteModal onClose={()=>setBulkQuoteOpen(false)}/>}
