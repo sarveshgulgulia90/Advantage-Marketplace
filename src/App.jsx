@@ -18,6 +18,23 @@ function isAdminRoute() {
   return path === "/admin" || window.location.hash.toLowerCase() === "#admin";
 }
 
+function getProductUrl(p) {
+  if (!p) return window.location.origin;
+  return `${window.location.origin}/?product=${encodeURIComponent(p.id ?? p._id ?? "")}`;
+}
+
+function findProductByQuery(list = []) {
+  const param = new URLSearchParams(window.location.search).get("product");
+  if (!param) return null;
+  const trimmed = param.trim();
+  const slug = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return (
+    list.find(p => String(p.id) === trimmed || String(p._id || "") === trimmed) ||
+    list.find(p => slug(p.name) === slug(trimmed)) ||
+    null
+  );
+}
+
 function useProducts(defaults) {
   const [products, setProducts] = useState(() => {
     try {
@@ -26,7 +43,10 @@ function useProducts(defaults) {
         const parsed = JSON.parse(s);
         return parsed.map(p => {
           const def = defaults.find(d => d.id === p.id);
-          return def ? { ...def, ...p, image: def.image || p.image, images: (def.images && def.images.length) ? def.images : (p.images || [def.image]) } : p;
+          if (!def) return p;
+          const img = p.image || def.image || "";
+          const imgs = Array.isArray(p.images) && p.images.length > 0 ? p.images : (def.images || (img ? [img] : []));
+          return { ...def, ...p, image: img, images: imgs };
         });
       }
       return defaults;
@@ -397,7 +417,7 @@ function ProductCard({p,onQuote,onView,onCompare,onAddToCart,compareList=[],wish
                 onMouseEnter={e=>{e.currentTarget.style.background=NAVY;e.currentTarget.style.color="#fff";}} onMouseLeave={e=>{e.currentTarget.style.background="#fff";e.currentTarget.style.color=NAVY;}}>
                 View Details
               </button>
-              <button onClick={()=>window.open("https://wa.me/919435070738?text="+encodeURIComponent("Hi Advantage Silchar, I'm interested in:\n"+p.name+" — "+p.price+"\n\nIs it in stock at Anand Arcade?"),"_blank")}
+              <button onClick={()=>window.open("https://wa.me/919435070738?text="+encodeURIComponent("Hi Advantage Silchar, I'm interested in:\n"+p.name+" — "+p.price+"\nLink: "+getProductUrl(p)+"\n\nIs it in stock at Anand Arcade?"),"_blank")}
                 style={{background:"#25D366",color:"#fff",border:"none",padding:"8px 12px",borderRadius:4,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",flexShrink:0,transition:"opacity .15s",boxShadow:"0 2px 8px rgba(37,211,102,0.3)"}}
                 onMouseEnter={e=>e.currentTarget.style.opacity=".88"} onMouseLeave={e=>e.currentTarget.style.opacity="1"}
                 title="Ask about this product on WhatsApp">
@@ -1621,20 +1641,25 @@ function ReviewsSection({productName}){
 }
 
 // ─── PRODUCT PAGE ──────────────────────────────────────────────────
-function ProductPage({p,onBack,onQuote,onViewRelated,onAddToCart,onCompare,compareList=[]}){
+function ProductPage({p,allProducts=PRODUCTS,onBack,onQuote,onViewRelated,onAddToCart,onCompare,compareList=[]}){
   useEffect(()=>{window.scrollTo({top:0,behavior:"smooth"});},[p.id]);
   const related=(()=>{
-    // Same brand first (match brand in name), then same category, exclude current
-    const sameBrand=PRODUCTS.filter(r=>r.id!==p.id&&r.cat===p.cat&&p.name.split(" ")[0]===r.name.split(" ")[0]);
-    const sameCat=PRODUCTS.filter(r=>r.id!==p.id&&r.cat===p.cat&&!sameBrand.find(b=>b.id===r.id));
+    const sameBrand=allProducts.filter(r=>r.id!==p.id&&r.cat===p.cat&&p.name.split(" ")[0]===r.name.split(" ")[0]);
+    const sameCat=allProducts.filter(r=>r.id!==p.id&&r.cat===p.cat&&!sameBrand.find(b=>b.id===r.id));
     return [...sameBrand,...sameCat].slice(0,4);
   })();
   const accessories=["Laptops","Desktops"].includes(p.cat)
-    ? PRODUCTS.filter(r=>r.cat==="Accessories"&&r.inStock!==false).slice(0,4)
+    ? allProducts.filter(r=>r.cat==="Accessories"&&r.inStock!==false).slice(0,4)
     : [];
   const gallery=(p.images&&p.images.length>0)?p.images:(p.image?[p.image]:[]);
   const[activeImg,setActiveImg]=useState(gallery[0]||"");
-  useEffect(()=>{setActiveImg(gallery[0]||"");},[p.id]);
+  const[linkCopied,setLinkCopied]=useState(false);
+  useEffect(()=>{setActiveImg(gallery[0]||"");},[p.id,gallery.join("|")]);
+
+  const directUrl=getProductUrl(p);
+  const outOfStock=p.inStock===false&&!p.onOrder;
+  const hasQty=p.quantity!==undefined&&p.quantity!==null&&p.quantity!=="";
+  const qtyNum=hasQty?Number(p.quantity):null;
 
   return(
     <div style={{minHeight:"100vh",background:"#fff",fontFamily:"'DM Sans',sans-serif"}}>
@@ -1685,8 +1710,30 @@ function ProductPage({p,onBack,onQuote,onViewRelated,onAddToCart,onCompare,compa
                 <span style={{fontSize:11,fontWeight:700,color:RED,marginLeft:8,background:"#fff0f0",padding:"2px 8px",border:"1px solid #fecaca",letterSpacing:".04em"}}>PRICE REDUCED</span>
               </div>
             )}
-            <div style={{fontSize:42,fontWeight:800,color:NAVY,letterSpacing:"-.02em",lineHeight:1,marginBottom:6}}>{p.price}</div>
-            <div style={{fontSize:13,color:"#888",marginBottom:28}}>Walk in or call us to check current availability and get the best price.</div>
+            <div style={{fontSize:42,fontWeight:800,color:NAVY,letterSpacing:"-.02em",lineHeight:1,marginBottom:12}}>{p.price}</div>
+
+            {/* Live Stock-Check Card */}
+            <div style={{
+              background:outOfStock?"#fef2f2":p.onOrder?"#fffbeb":"#f0fdf4",
+              border:"1px solid "+(outOfStock?"#fecaca":p.onOrder?"#fde68a":"#86efac"),
+              padding:"10px 14px",marginBottom:20,display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap",borderRadius:4
+            }}>
+              <div style={{display:"flex",alignItems:"center",gap:8,fontSize:13,fontWeight:700,color:outOfStock?"#dc2626":p.onOrder?"#b45309":"#15803d"}}>
+                <span style={{width:8,height:8,borderRadius:"50%",background:outOfStock?"#dc2626":p.onOrder?"#d97706":"#16a34a",display:"inline-block"}}/>
+                {outOfStock
+                  ? "Currently Out of Stock at Anand Arcade"
+                  : p.onOrder
+                    ? `Available on Order (${p.orderDays||"3-5"} days)`
+                    : `In Stock · Anand Arcade${qtyNum!==null?` (${qtyNum} unit${qtyNum===1?"":"s"} ready)`:""}`}
+              </div>
+              <a href={"https://wa.me/919435070738?text="+encodeURIComponent(
+                `Hi Advantage Silchar, please confirm live stock for:\n${p.name} (${p.price})\n${directUrl}`
+              )} target="_blank" rel="noreferrer"
+                style={{fontSize:11,fontWeight:700,color:NAVY,background:"#fff",border:"1px solid #cbd5e1",padding:"4px 10px",borderRadius:4,textDecoration:"none"}}>
+                Confirm Stock on WhatsApp →
+              </a>
+            </div>
+
             <div style={{display:"flex",gap:12,marginBottom:32,flexWrap:"wrap"}}>
               <button onClick={()=>p.inStock!==false&&onAddToCart&&onAddToCart(p)} disabled={p.inStock===false}
                 style={{flex:1,minWidth:150,background:p.inStock===false?"#ccc":RED,color:"#fff",border:"none",padding:"14px 0",fontSize:14,fontWeight:700,letterSpacing:".04em",textTransform:"uppercase",cursor:p.inStock===false?"not-allowed":"pointer",fontFamily:"inherit",transition:"background .15s"}}>
@@ -1701,19 +1748,28 @@ function ProductPage({p,onBack,onQuote,onViewRelated,onAddToCart,onCompare,compa
                 "Hi, I'm interested in:\n\n"+
                 p.name+" — "+p.price+"\n"+
                 (p.spec?p.spec+"\n":"")+
-                "\nIs it available? Please share best price."
+                directUrl+"\n\nIs it available? Please share best price."
               ),"_blank")}
                 style={{flex:1,minWidth:150,background:"#25D366",color:"#fff",border:"none",padding:"14px 0",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
                 Ask on WhatsApp
               </button>
               <button onClick={()=>{
+                if(navigator.clipboard) navigator.clipboard.writeText(directUrl).catch(()=>{});
+                setLinkCopied(true);
+                setTimeout(()=>setLinkCopied(false),2200);
+              }}
+                style={{background:linkCopied?"#dcfce7":"#f0f2f8",color:linkCopied?"#15803d":NAVY,border:"1.5px solid "+(linkCopied?"#86efac":"#dde2f0"),padding:"14px 16px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
+                {linkCopied?"✓ Link Copied":"Copy Link"}
+              </button>
+              <button onClick={()=>{
                 const txt=p.name+" — "+p.price+"\n"+
                   (p.spec?p.spec+"\n":"")+
+                  directUrl+"\n"+
                   "\nAvailable at Advantage Silchar\n"+
                   STORE_ADDRESS+"\n"+
                   "Call: 9435070738";
                 if(navigator.share){
-                  navigator.share({title:p.name,text:txt}).catch(()=>{});
+                  navigator.share({title:p.name,text:txt,url:directUrl}).catch(()=>{});
                 } else {
                   window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank");
                 }
@@ -2041,26 +2097,42 @@ export default function App(){
   const[slide,setSlide]=useState(0);
   const[activeCat,setActiveCat]=useState("All");
   const[modal,setModal]=useState(null);
-  const[selectedProduct,setSelectedProduct]=useState(null);
+  const liveProducts=useProducts(PRODUCTS);
+  const[selectedProduct,setSelectedProduct]=useState(()=>findProductByQuery(liveProducts));
   const[searchOpen,setSearchOpen]=useState(false);
   const[searchQuery,setSearchQuery]=useState("");
+  const[lightboxPhoto,setLightboxPhoto]=useState(null);
   const menuRef=useRef(null);
   const searchRef=useRef(null);
-  const liveProducts=useProducts(PRODUCTS);
+
+  function openProduct(p){
+    setSelectedProduct(p);
+    addRecentlyViewed(p);
+    try{ window.history.pushState({productId:p.id},"",`/?product=${encodeURIComponent(p.id)}`); }catch{}
+    window.scrollTo({top:0});
+  }
+  function closeProduct(){
+    setSelectedProduct(null);
+    try{ if(new URLSearchParams(window.location.search).has("product")) window.history.pushState({},"","/"); }catch{}
+    window.scrollTo({top:0});
+  }
 
   useEffect(()=>{const t=setInterval(()=>setSlide(s=>(s+1)%HERO_SLIDES.length),5000);return()=>clearInterval(t);},[]);
   useEffect(()=>{const fn=e=>{if(menuRef.current&&!menuRef.current.contains(e.target))setActiveMenu(null);};document.addEventListener("mousedown",fn);return()=>document.removeEventListener("mousedown",fn);},[]);
   useEffect(()=>{if(searchOpen)setTimeout(()=>searchRef.current?.focus(),50);},[searchOpen]);
   useEffect(()=>{
-    const checkAdmin=()=>setAdminOpen(isAdminRoute());
-    checkAdmin();
-    window.addEventListener("hashchange",checkAdmin);
-    window.addEventListener("popstate",checkAdmin);
-    return()=>{
-      window.removeEventListener("hashchange",checkAdmin);
-      window.removeEventListener("popstate",checkAdmin);
+    const checkRoute=()=>{
+      setAdminOpen(isAdminRoute());
+      setSelectedProduct(findProductByQuery(liveProducts));
     };
-  },[]);
+    checkRoute();
+    window.addEventListener("hashchange",checkRoute);
+    window.addEventListener("popstate",checkRoute);
+    return()=>{
+      window.removeEventListener("hashchange",checkRoute);
+      window.removeEventListener("popstate",checkRoute);
+    };
+  },[liveProducts]);
 
   useEffect(()=>{
     const handler=e=>{e.preventDefault();setPwaPrompt(e);};
@@ -2507,7 +2579,7 @@ export default function App(){
       {mobileMenuOpen&&<div onClick={()=>setMobileMenuOpen(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.45)",zIndex:1099}}/>}
 
       {selectedProduct ? (
-        <ProductPage p={selectedProduct} onBack={()=>{setSelectedProduct(null);window.scrollTo({top:0});}} onQuote={setModal} onAddToCart={addToCart} onCompare={handleCompare} compareList={compareList} onViewRelated={p=>{setSelectedProduct(p);window.scrollTo({top:0});}}/>
+        <ProductPage p={liveProducts.find(x=>x.id===selectedProduct.id)||selectedProduct} allProducts={liveProducts} onBack={closeProduct} onQuote={setModal} onAddToCart={addToCart} onCompare={handleCompare} compareList={compareList} onViewRelated={openProduct}/>
       ) : (
         <>
           {/* HERO */}
@@ -2655,7 +2727,7 @@ export default function App(){
             </div>
           ):(
             <div className="product-grid">
-              {displayed.map((p,i)=><ProductCard key={p.id} p={p} onQuote={setModal} onAddToCart={addToCart} onView={p=>{setSelectedProduct(p);addRecentlyViewed(p);}} onCompare={handleCompare} compareList={compareList} wishlist={wishlist} onWishlist={toggleWishlist} delay={i*.04}/>)}
+              {displayed.map((p,i)=><ProductCard key={p.id} p={p} onQuote={setModal} onAddToCart={addToCart} onView={openProduct} onCompare={handleCompare} compareList={compareList} wishlist={wishlist} onWishlist={toggleWishlist} delay={i*.04}/>)}
             </div>
           )}
         </div>
@@ -2683,7 +2755,7 @@ export default function App(){
               </div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12}}>
                 {picks.slice(0,4).map(p=>(
-                  <div key={p.id} onClick={()=>{setSelectedProduct(p);addRecentlyViewed(p);window.scrollTo({top:0});}}
+                  <div key={p.id} onClick={()=>openProduct(p)}
                     style={{background:"rgba(255,255,255,.06)",border:"1px solid rgba(255,255,255,.1)",cursor:"pointer",transition:"all .2s"}}
                     onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.12)";e.currentTarget.style.borderColor="rgba(255,255,255,.25)";}}
                     onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,.06)";e.currentTarget.style.borderColor="rgba(255,255,255,.1)";}}>
@@ -2776,6 +2848,33 @@ export default function App(){
               </div>
             </div>
           </Fade>
+
+          {/* ANAND ARCADE SHOWROOM GALLERY */}
+          {Array.isArray(storeSettings.storePhotos)&&storeSettings.storePhotos.length>0&&(
+            <div style={{marginTop:36}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14,flexWrap:"wrap",gap:8}}>
+                <div>
+                  <div style={{fontSize:11,fontWeight:700,letterSpacing:".1em",textTransform:"uppercase",color:RED,marginBottom:4}}>Inside Anand Arcade · Hospital Rd</div>
+                  <h3 style={{fontSize:20,fontWeight:800,color:NAVY,margin:0}}>Visit Our Silchar Showroom &amp; Repair Lab</h3>
+                </div>
+                <a href={STORE_MAPS_LINK} target="_blank" rel="noreferrer"
+                  style={{fontSize:12,fontWeight:700,color:NAVY,border:"1.5px solid "+NAVY,padding:"7px 14px",borderRadius:4,textDecoration:"none"}}>
+                  📍 Open on Google Maps
+                </a>
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12}}>
+                {storeSettings.storePhotos.map((sp,idx)=>(
+                  <div key={idx} onClick={()=>setLightboxPhoto(sp)}
+                    style={{background:"#fff",border:"1px solid #dde2f0",borderRadius:6,overflow:"hidden",cursor:"pointer",boxShadow:"0 2px 8px rgba(11,31,94,.06)"}}>
+                    <div style={{height:165,background:"#f8fafc",overflow:"hidden"}}>
+                      <img src={sp.url} alt={sp.caption||"Advantage Silchar Showroom"} style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
+                    </div>
+                    {sp.caption&&<div style={{padding:"8px 12px",fontSize:12,fontWeight:600,color:NAVY}}>{sp.caption}</div>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -2845,7 +2944,7 @@ export default function App(){
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:"1px",background:"#dde2f0",border:"1px solid #dde2f0"}}>
               {recentlyViewed.map((p,i)=>(
-                <div key={p.id} onClick={()=>{setSelectedProduct(p);addRecentlyViewed(p);window.scrollTo({top:0});}}
+                <div key={p.id} onClick={()=>openProduct(p)}
                   style={{background:"#fff",padding:"14px 12px",cursor:"pointer",transition:"background .15s"}}
                   onMouseEnter={e=>e.currentTarget.style.background="#f5f7fa"}
                   onMouseLeave={e=>e.currentTarget.style.background="#fff"}>
@@ -2918,7 +3017,7 @@ export default function App(){
                   else if(l==="Build Your PC") setPcBuilderOpen(true);
                   else if(l==="Bulk Quote") setBulkQuoteOpen(true);
                   else if(l==="Store Location"||l==="About Us") scroll("contact-section");
-                  else if(l==="Laptops"||l==="Desktop PCs"||l==="Printers"||l==="Security & CCTV"){ setActiveCat(l==="Desktop PCs"?"Desktops":l); setSelectedProduct(null); scroll("products-section"); }
+                  else if(l==="Laptops"||l==="Desktop PCs"||l==="Printers"||l==="Security & CCTV"){ setActiveCat(l==="Desktop PCs"?"Desktops":l); closeProduct(); scroll("products-section"); }
                 }}>{l}</a>
               ))}
             </div>
@@ -2974,7 +3073,7 @@ export default function App(){
                         <div style={{fontWeight:700,fontSize:14,color:NAVY}}>{p.price}</div>
                       </div>
                       <div style={{display:"flex",flexDirection:"column",gap:6,flexShrink:0}}>
-                        <button onClick={()=>{setSelectedProduct(p);addRecentlyViewed(p);setWishlistOpen(false);window.scrollTo({top:0});}}
+                        <button onClick={()=>{openProduct(p);setWishlistOpen(false);}}
                           style={{background:NAVY,color:"#fff",border:"none",padding:"5px 10px",fontSize:10,fontWeight:700,cursor:"pointer",fontFamily:"inherit",letterSpacing:".04em"}}>View</button>
                         <button onClick={()=>setModal(p)}
                           style={{background:"#fff",color:NAVY,border:"1px solid "+NAVY,padding:"5px 10px",fontSize:10,fontWeight:700,cursor:"pointer",fontFamily:"inherit",letterSpacing:".04em"}}>Enquire</button>
@@ -3021,6 +3120,17 @@ export default function App(){
         <div onClick={()=>{setCartToast("");setCartOpen(true);}} style={{position:"fixed",bottom:24,left:24,zIndex:1150,background:NAVY,color:"#fff",padding:"12px 20px",borderRadius:6,boxShadow:"0 8px 24px rgba(11,31,94,.28)",display:"flex",alignItems:"center",gap:12,cursor:"pointer",fontSize:13,fontWeight:600,borderLeft:"4px solid #25D366"}}>
           <span>🛒 {cartToast}</span>
           <span style={{color:"#4ade80",fontWeight:700,textDecoration:"underline"}}>View Cart</span>
+        </div>
+      )}
+      {lightboxPhoto&&(
+        <div onClick={()=>setLightboxPhoto(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.8)",zIndex:2500,display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+          <div onClick={e=>e.stopPropagation()} style={{background:"#fff",maxWidth:820,width:"100%",borderRadius:6,overflow:"hidden",boxShadow:"0 20px 50px rgba(0,0,0,.4)"}}>
+            <img src={lightboxPhoto.url} alt={lightboxPhoto.caption||"Showroom"} style={{width:"100%",maxHeight:"75vh",objectFit:"contain",background:"#111",display:"block"}}/>
+            <div style={{padding:"12px 18px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+              <div style={{fontWeight:700,fontSize:14,color:NAVY}}>{lightboxPhoto.caption||"Advantage Silchar — Anand Arcade"}</div>
+              <button onClick={()=>setLightboxPhoto(null)} style={{background:NAVY,color:"#fff",border:"none",padding:"6px 14px",fontSize:12,fontWeight:700,cursor:"pointer"}}>Close</button>
+            </div>
+          </div>
         </div>
       )}
     </>

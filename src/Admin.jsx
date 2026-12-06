@@ -3,6 +3,7 @@ import InvoiceModal from "./components/InvoiceModal";
 import { OrdersTab, InvoicesTab, StoreSettingsTab, PurchasesTab } from "./components/AdminTabs";
 import QuotationTab from "./components/QuotationTab";
 import { getStoreStatus } from "./utils/storeStatus";
+import { uploadOrCompressImage } from "./utils/imageUpload";
 
 const NAVY = "#0B1F5E";
 const RED  = "#CC1A1A";
@@ -25,7 +26,7 @@ const SPEC_KEYS = {
 const EMPTY = {name:"",cat:"Laptops",price:"",icon:"💻",isNew:false,inStock:true,onOrder:false,orderDays:"3-5",badge:"",useCases:[],studentPick:false,studentNote:"",quantity:"",lowStockAt:"3",images:[],image:"",spec:"",specs:{},highlights:["","","",""],faqs:[{q:"",a:""},{q:"",a:""}]};
 
 function ls(){ try{ const s=localStorage.getItem(STORAGE_KEY); return s?JSON.parse(s):null; }catch{return null;} }
-function ss(a){ localStorage.setItem(STORAGE_KEY,JSON.stringify(a)); }
+function ss(a){ localStorage.setItem(STORAGE_KEY,JSON.stringify(a)); window.dispatchEvent(new Event("storage")); }
 
 /* ─── shared input style ─────────────────────────────────────────── */
 const INP = {
@@ -450,7 +451,14 @@ export default function Admin({defaultProducts,onExit}){
     document.title = total > 0 ? "("+total+") Advantage Admin" : "Advantage Admin";
     return()=>{ document.title = "Advantage Silchar"; };
   },[inquiries, serviceJobs]);
-  function persist(arr){setProducts(arr);ss(arr);}
+  function persist(arr){
+    setProducts(arr);
+    try{
+      ss(arr);
+    }catch{
+      showToast("Browser storage full — set Cloudinary in Settings or use image URLs","error");
+    }
+  }
 
   /* Inquiries */
   async function loadInquiries(){
@@ -1322,6 +1330,7 @@ export default function Admin({defaultProducts,onExit}){
                       {p.isNew&&<span style={{background:RED,color:"#fff",fontSize:9,fontWeight:700,padding:"1px 6px",letterSpacing:".06em",textTransform:"uppercase"}}>NEW</span>}
                       {p.inStock===false&&<span style={{background:"#fff",color:"#dc2626",border:"1px solid #dc2626",fontSize:9,fontWeight:700,padding:"1px 6px",letterSpacing:".06em",textTransform:"uppercase"}}>OUT OF STOCK</span>}
                       {hasQty&&<span style={{background:low?"#fef3c7":"#f0fdf4",color:low?"#b45309":"#15803d",border:"1px solid "+(low?"#f59e0b":"#86efac"),fontSize:9,fontWeight:700,padding:"1px 6px",letterSpacing:".04em",textTransform:"uppercase"}}>Qty: {p.quantity}{low?" (Low)":""}</span>}
+                      {(!p.image||p.image.endsWith(".svg"))&&<span style={{background:"#f1f5f9",color:"#64748b",border:"1px solid #cbd5e1",fontSize:9,fontWeight:600,padding:"1px 6px"}}>SVG Placeholder</span>}
                     </div>
                     <div style={{fontSize:11,color:"#aaa"}}>{p.cat} &nbsp;·&nbsp; {p.spec}</div>
                   </div>
@@ -1332,6 +1341,13 @@ export default function Admin({defaultProducts,onExit}){
                     showToast("Price updated");
                   }}/>
                   <div style={{display:"flex",gap:6,flexShrink:0,flexWrap:"wrap"}}>
+                    <button onClick={()=>{
+                      const link=window.location.origin+"/?product="+encodeURIComponent(p.id);
+                      if(navigator.clipboard) navigator.clipboard.writeText(link).catch(()=>{});
+                      showToast("Copied share link: /?product="+p.id);
+                    }} style={{padding:"4px 10px",fontSize:11,fontWeight:600,border:"1px solid #bfdbfe",background:"#eff6ff",color:"#1d4ed8",cursor:"pointer",fontFamily:"inherit"}}>
+                      Copy Link
+                    </button>
                     <button onClick={()=>{setRestockPrefill(p);setTab("purchases");loadPurchases();}}
                       style={{padding:"4px 10px",fontSize:11,fontWeight:700,border:"1px solid #f59e0b",background:"#fffbeb",color:"#b45309",cursor:"pointer",fontFamily:"inherit"}}>
                       + Restock
@@ -1470,37 +1486,43 @@ export default function Admin({defaultProducts,onExit}){
 
               {/* Image Gallery */}
               <div style={{background:"#fff",border:"1px solid "+BORDER,padding:20}}>
-                <div style={{fontSize:11,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",color:NAVY,marginBottom:14}}>Product Images</div>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
+                  <div style={{fontSize:11,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",color:NAVY}}>Product Images</div>
+                  {storeSettings.cloudinaryCloudName&&<span style={{fontSize:10,fontWeight:700,color:"#15803d",background:"#f0fdf4",padding:"2px 8px",border:"1px solid #86efac"}}>Cloudinary CDN Active</span>}
+                </div>
                 <div style={{border:"1px dashed "+BORDER,padding:20,textAlign:"center",background:GREY,cursor:"pointer",marginBottom:12}}
                   onClick={()=>document.getElementById("img-up").click()}
                   onDragOver={e=>e.preventDefault()}
-                  onDrop={e=>{
+                  onDrop={async e=>{
                     e.preventDefault();
                     const files=Array.from(e.dataTransfer.files).filter(f=>f.type.startsWith("image/"));
-                    files.forEach(f=>{
-                      const r=new FileReader();
-                      r.onload=ev=>setForm(fm=>({
-                        ...fm,
-                        image: fm.image||ev.target.result,
-                        images: [...(fm.images||[]), ev.target.result]
-                      }));
-                      r.readAsDataURL(f);
-                    });
+                    for(const f of files){
+                      try{
+                        const url=await uploadOrCompressImage(f,storeSettings);
+                        setForm(fm=>{
+                          const cleaned=(fm.images||[]).filter(img=>!img.endsWith(".svg"));
+                          const hadSvg=fm.image&&fm.image.endsWith(".svg");
+                          return{...fm,image:hadSvg||!fm.image?url:fm.image,images:[...cleaned,url]};
+                        });
+                      }catch{}
+                    }
                   }}>
                   <input id="img-up" type="file" accept="image/*" multiple style={{display:"none"}}
-                    onChange={e=>{
-                      const files=Array.from(e.target.files);
-                      files.forEach(f=>{
-                        const r=new FileReader();
-                        r.onload=ev=>setForm(fm=>({
-                          ...fm,
-                          image: fm.image||ev.target.result,
-                          images: [...(fm.images||[]), ev.target.result]
-                        }));
-                        r.readAsDataURL(f);
-                      });
+                    onChange={async e=>{
+                      const files=Array.from(e.target.files||[]);
+                      for(const f of files){
+                        try{
+                          const url=await uploadOrCompressImage(f,storeSettings);
+                          setForm(fm=>{
+                            const cleaned=(fm.images||[]).filter(img=>!img.endsWith(".svg"));
+                            const hadSvg=fm.image&&fm.image.endsWith(".svg");
+                            return{...fm,image:hadSvg||!fm.image?url:fm.image,images:[...cleaned,url]};
+                          });
+                        }catch{}
+                      }
+                      e.target.value="";
                     }}/>
-                  <div style={{fontSize:12,color:"#aaa"}}>Click or drag to upload — multiple images allowed</div>
+                  <div style={{fontSize:12,color:NAVY,fontWeight:600}}>📷 Click or drag real product photos here — auto-compressed for instant loading</div>
                 </div>
 
                 {/* Thumbnail grid */}
@@ -1529,7 +1551,11 @@ export default function Admin({defaultProducts,onExit}){
                   <input id="img-url-inp" className="adm-inp" placeholder="https://..." onKeyDown={e=>{
                     if(e.key==="Enter"&&e.target.value.trim()){
                       const url=e.target.value.trim();
-                      setForm(f=>({...f,image:f.image||url,images:[...(f.images||[]),url]}));
+                      setForm(f=>{
+                        const cleaned=(f.images||[]).filter(img=>!img.endsWith(".svg"));
+                        const hadSvg=f.image&&f.image.endsWith(".svg");
+                        return{...f,image:hadSvg||!f.image?url:f.image,images:[...cleaned,url]};
+                      });
                       e.target.value="";
                     }
                   }}/>
@@ -1537,7 +1563,11 @@ export default function Admin({defaultProducts,onExit}){
                     const inp=document.getElementById("img-url-inp");
                     if(inp.value.trim()){
                       const url=inp.value.trim();
-                      setForm(f=>({...f,image:f.image||url,images:[...(f.images||[]),url]}));
+                      setForm(f=>{
+                        const cleaned=(f.images||[]).filter(img=>!img.endsWith(".svg"));
+                        const hadSvg=f.image&&f.image.endsWith(".svg");
+                        return{...f,image:hadSvg||!f.image?url:f.image,images:[...cleaned,url]};
+                      });
                       inp.value="";
                     }
                   }} style={{background:NAVY,color:"#fff",border:"none",padding:"0 16px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Add</button>

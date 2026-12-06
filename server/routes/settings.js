@@ -25,6 +25,7 @@ router.get("/public", async (req, res) => {
       serviceSac: s.serviceSac,
       holidayClosed: Boolean(s.holidayClosed),
       holidayReason: s.holidayReason || "",
+      storePhotos: Array.isArray(s.storePhotos) ? s.storePhotos : [],
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -46,11 +47,18 @@ router.put("/", adminAuth, async (req, res) => {
   try {
     const allowed = [
       "storeName", "gstin", "pan", "upiId", "upiName",
-      "bankName", "accountNo", "ifsc", "defaultHsn", "serviceSac", "invoicePrefix", "holidayReason"
+      "bankName", "accountNo", "ifsc", "defaultHsn", "serviceSac", "invoicePrefix", "holidayReason",
+      "cloudinaryCloudName", "cloudinaryUploadPreset"
     ];
     const update = {};
     for (const k of allowed) {
       if (req.body[k] !== undefined) update[k] = String(req.body[k]).trim();
+    }
+    if (Array.isArray(req.body.storePhotos)) {
+      update.storePhotos = req.body.storePhotos
+        .filter(p => p && p.url)
+        .map(p => ({ url: String(p.url).trim(), caption: String(p.caption || "").trim() }))
+        .slice(0, 12);
     }
     if (req.body.holidayClosed !== undefined) {
       update.holidayClosed = Boolean(req.body.holidayClosed);

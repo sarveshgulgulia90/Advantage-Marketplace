@@ -15,8 +15,11 @@ const settingsSchema = new mongoose.Schema({
   invoicePrefix:    { type: String, default: "ADV" },
   invoiceCounter:   { type: Number, default: 0 },
   quotationCounter: { type: Number, default: 0 },
-  holidayClosed:    { type: Boolean, default: false },
-  holidayReason:    { type: String, default: "" },
+  holidayClosed:          { type: Boolean, default: false },
+  holidayReason:          { type: String, default: "" },
+  storePhotos:            { type: [{ url: String, caption: { type: String, default: "" } }], default: [] },
+  cloudinaryCloudName:    { type: String, default: "" },
+  cloudinaryUploadPreset: { type: String, default: "" },
 }, { timestamps: true });
 
 module.exports = mongoose.models.Settings || mongoose.model("Settings", settingsSchema);

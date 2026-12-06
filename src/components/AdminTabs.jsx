@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { generateUpiQrDataUrl, formatRupees } from "../utils/qr";
 import { getStoreStatus } from "../utils/storeStatus";
+import { uploadOrCompressImage } from "../utils/imageUpload";
 
 const NAVY = "#0B1F5E";
 const RED = "#CC1A1A";
@@ -217,6 +218,9 @@ export function InvoicesTab({
 export function StoreSettingsTab({ settings, onSave, saving }) {
   const [form, setForm] = useState(settings);
   const [qrPreview, setQrPreview] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
+  const [photoCaption, setPhotoCaption] = useState("");
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   useEffect(() => { setForm(settings); }, [settings]);
 
@@ -351,6 +355,86 @@ export function StoreSettingsTab({ settings, onSave, saving }) {
           style={{ background: NAVY, color: "#fff", border: "none", padding: "11px 26px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", marginTop: 6 }}>
           {saving ? "Saving..." : "Save Store Settings"}
         </button>
+        </div>
+
+        {/* Anand Arcade Showroom Photos + Optional Cloudinary CDN */}
+        <div style={{ background: "#fff", border: "1px solid " + BORDER, padding: 22 }}>
+          <div style={{ fontWeight: 700, fontSize: 15, color: NAVY, marginBottom: 4 }}>Anand Arcade Showroom Photos</div>
+          <div style={{ fontSize: 12, color: "#888", marginBottom: 14 }}>
+            Upload real photos of your showroom counter, laptop display, repair lab, or storefront. Displayed in the "Visit Anand Arcade" gallery on the homepage.
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 8, marginBottom: 10 }}>
+            <input value={photoUrl} onChange={e => setPhotoUrl(e.target.value)} placeholder="Paste image URL (https://...)" style={inp} />
+            <input value={photoCaption} onChange={e => setPhotoCaption(e.target.value)} placeholder="Caption (e.g. Laptop Counter · Anand Arcade)" style={inp} />
+            <button type="button" onClick={() => {
+              if (!photoUrl.trim()) return;
+              const next = { ...form, storePhotos: [...(form.storePhotos || []), { url: photoUrl.trim(), caption: photoCaption.trim() }] };
+              setForm(next);
+              setPhotoUrl("");
+              setPhotoCaption("");
+            }} style={{ background: NAVY, color: "#fff", border: "none", padding: "0 14px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+              Add URL
+            </button>
+          </div>
+
+          <div style={{ border: "1px dashed " + BORDER, padding: 14, textAlign: "center", background: "#f8fafc", cursor: "pointer", marginBottom: 12 }}
+            onClick={() => document.getElementById("showroom-photo-up").click()}>
+            <input id="showroom-photo-up" type="file" accept="image/*" multiple style={{ display: "none" }}
+              onChange={async e => {
+                const files = Array.from(e.target.files || []);
+                if (!files.length) return;
+                setUploadingPhoto(true);
+                const added = [];
+                for (const f of files) {
+                  try {
+                    const url = await uploadOrCompressImage(f, form);
+                    added.push({ url, caption: f.name.replace(/\.[^.]+$/, "") });
+                  } catch {}
+                }
+                if (added.length) {
+                  setForm(fm => ({ ...fm, storePhotos: [...(fm.storePhotos || []), ...added] }));
+                }
+                setUploadingPhoto(false);
+                e.target.value = "";
+              }} />
+            <div style={{ fontSize: 12, color: NAVY, fontWeight: 600 }}>
+              {uploadingPhoto ? "Compressing / uploading photo..." : "📷 Click to upload showroom photos from phone or PC (auto-compressed)"}
+            </div>
+          </div>
+
+          {Array.isArray(form.storePhotos) && form.storePhotos.length > 0 && (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10, marginBottom: 14 }}>
+              {form.storePhotos.map((sp, i) => (
+                <div key={i} style={{ border: "1px solid " + BORDER, background: "#fff", position: "relative" }}>
+                  <img src={sp.url} alt={sp.caption || "Showroom"} style={{ width: "100%", height: 95, objectFit: "cover", display: "block" }} />
+                  <input value={sp.caption || ""} onChange={e => {
+                    const next = [...form.storePhotos];
+                    next[i] = { ...next[i], caption: e.target.value };
+                    setForm(f => ({ ...f, storePhotos: next }));
+                  }} placeholder="Add caption..." style={{ width: "100%", border: "none", borderTop: "1px solid " + BORDER, padding: "5px 8px", fontSize: 11, fontFamily: "inherit", outline: "none" }} />
+                  <button type="button" onClick={() => setForm(f => ({ ...f, storePhotos: (f.storePhotos || []).filter((_, idx) => idx !== i) }))}
+                    style={{ position: "absolute", top: 4, right: 4, background: RED, color: "#fff", border: "none", width: 20, height: 20, borderRadius: "50%", fontSize: 11, fontWeight: 700, cursor: "pointer", lineHeight: 1 }}>
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ borderTop: "1px solid " + BORDER, paddingTop: 12, marginTop: 8 }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: "#777", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 8 }}>
+              Optional: Cloudinary Fast CDN Upload (recommended for many HD photos)
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
+              <input value={form.cloudinaryCloudName || ""} onChange={e => setForm(f => ({ ...f, cloudinaryCloudName: e.target.value }))} placeholder="Cloudinary Cloud Name" style={inp} />
+              <input value={form.cloudinaryUploadPreset || ""} onChange={e => setForm(f => ({ ...f, cloudinaryUploadPreset: e.target.value }))} placeholder="Unsigned Upload Preset" style={inp} />
+            </div>
+            <button onClick={() => onSave(form)} disabled={saving}
+              style={{ background: NAVY, color: "#fff", border: "none", padding: "10px 22px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+              {saving ? "Saving..." : "Save Showroom Photos & Settings"}
+            </button>
+          </div>
         </div>
       </div>
 
