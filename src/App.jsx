@@ -74,6 +74,7 @@ const PRODUCTS = [
     spec:"AMD Ryzen 5 · 16GB RAM · 512GB SSD · Win 11", image:"/products/lenovo-ideapad.svg",
     images:["/products/lenovo-ideapad.svg"],
     studentPick: true, studentNote: "Top choice for engineering and BCA students in Silchar",
+    recommended: true, recommendedNote: "Best-value 16GB Ryzen 5 laptop for NIT & Assam University students",
     specs:{"Processor":"AMD Ryzen 5 7520U (4 Cores, up to 4.3GHz)","RAM":"16GB LPDDR5 (Soldered)","Storage":"512GB NVMe SSD","Display":"15.6\" FHD IPS (1920×1080, 300 Nits)","Graphics":"AMD Radeon 610M Integrated","Operating System":"Windows 11 Home","Battery":"47Wh, Up to 9 Hours","Ports":"2× USB-A 3.2, 1× USB-C, HDMI 1.4, 3.5mm","Connectivity":"Wi-Fi 6, Bluetooth 5.1","Weight":"1.62 kg","Warranty":"1 Year On-site"},
     highlights:["AMD Ryzen 5 Processor","16GB RAM — Best Value","9 Hr Battery Life","Slim & Lightweight"] },
   { id:3,  name:"Asus VivoBook 15 OLED",    cat:"Laptops",    icon:"💻", isNew:false, price:"₹44,990",
@@ -94,11 +95,13 @@ const PRODUCTS = [
   { id:6,  name:"Dell Vostro 3020",          cat:"Desktops",   icon:"🖥️", isNew:true,  price:"₹42,500",
     spec:"Core i5 · 8GB · 512GB SSD · Win 11 Pro", image:"/products/dell-desktop.svg",
     images:["/products/dell-desktop.svg"],
+    recommended: true, recommendedNote: "Most popular i5 office & clinic billing desktop in Silchar",
     specs:{"Processor":"Intel Core i5-12400 (12th Gen, 6 Cores, up to 4.4GHz)","RAM":"8GB DDR4 (Expandable to 64GB)","Storage":"512GB M.2 NVMe SSD","Form Factor":"Small Form Factor (SFF)","Graphics":"Intel UHD Graphics 730","Operating System":"Windows 11 Pro","Ports":"4× USB-A, 1× USB-C, HDMI, DisplayPort, RJ-45","Connectivity":"Gigabit Ethernet, Bluetooth 5.0, Wi-Fi 6","Warranty":"1 Year ProSupport On-site"},
     highlights:["Core i5 12th Gen SFF PC","512GB NVMe SSD","Win 11 Pro for Business","Dell ProSupport"] },
   { id:7,  name:"Canon PIXMA G3770",         cat:"Printers",   icon:"🖨️", isNew:false, price:"₹14,499",
     spec:"Wireless · All-in-One · Color Ink Tank", image:"/products/canon-printer.svg",
     images:["/products/canon-printer.svg"],
+    recommended: true, recommendedNote: "Lowest print cost for Silchar clinics, schools & home offices",
     specs:{"Type":"Ink Tank All-in-One (Print, Scan, Copy)","Print Technology":"FINE Inkjet","Print Speed":"Up to 11 ipm (Black), 6 ipm (Color)","Print Resolution":"4800 × 1200 dpi","Connectivity":"Wi-Fi, USB","Scanner":"Flatbed CIS, 600 × 1200 dpi","Paper Size":"A4, A5, B5, Letter, Legal","Page Yield":"Approx. 6,000 (Black), 7,700 (Color)","Warranty":"1 Year On-site"},
     highlights:["High-Yield Ink Tank","Wi-Fi Direct Printing","Low Cost Per Page","Print + Scan + Copy"] },
   { id:8,  name:"HP LaserJet 107a",          cat:"Printers",   icon:"🖨️", isNew:false, price:"₹8,299",
@@ -119,6 +122,7 @@ const PRODUCTS = [
   { id:11, name:"HP 27\" FHD Monitor",       cat:"Accessories",icon:"🖥️", isNew:true,  price:"₹18,500",
     spec:"Full HD IPS · HDMI · Low Blue Light · 75Hz", image:"/products/hp-monitor.svg",
     images:["/products/hp-monitor.svg"],
+    recommended: true, recommendedNote: "Crisp TÜV Eye-Care IPS monitor for coding, editing & office work",
     specs:{"Screen Size":"27 Inches","Panel Type":"IPS","Resolution":"1920 × 1080 (Full HD)","Brightness":"300 cd/m²","Refresh Rate":"75 Hz","Response Time":"5ms (GtG)","Ports":"1× HDMI, 1× VGA, 1× Audio Out","Stand":"Tilt (-5° to +22°)","Eye Care":"HP Eye Ease, Low Blue Light (TÜV Certified)","Warranty":"3 Years"},
     highlights:["Large 27\" Display","TÜV Low Blue Light","75Hz Smooth Display","For Work & Study"] },
   { id:12, name:"Seagate 1TB External HDD",  cat:"Accessories",icon:"💾", isNew:false, price:"₹3,999",
@@ -129,6 +133,7 @@ const PRODUCTS = [
   { id:13, name:"CP Plus 2MP Dome Camera",   cat:"Security & CCTV", icon:"📹", isNew:true, price:"₹1,850",
     spec:"1080P Full HD · 20m IR Night Vision · Indoor", image:"/products/cpplus-cctv.svg",
     images:["/products/cpplus-cctv.svg"],
+    recommended: true, recommendedNote: "Most installed HD indoor camera for Hospital Rd shops & clinics",
     specs:{"Type":"2MP HD Dome CCTV Camera","Resolution":"1080P (1920×1080)","Lens":"3.6mm Fixed Lens","IR Range":"Up to 20 Metres Night Vision","Sensor":"1/2.7\" CMOS Image Sensor","Compatibility":"HDx, AHD, HDCVI, CVBS","Housing":"High Quality Plastic Housing","Warranty":"2 Years CP Plus Warranty"},
     highlights:["Crisp 1080P Full HD","Crystal Clear Night Vision","Wide Angle Viewing","2-Year Brand Warranty"] },
   { id:14, name:"Hikvision 4-CH Turbo HD DVR", cat:"Security & CCTV", icon:"📹", isNew:false, price:"₹6,999",
@@ -2096,6 +2101,7 @@ export default function App(){
   const[activeMenu,setActiveMenu]=useState(null);
   const[slide,setSlide]=useState(0);
   const[activeCat,setActiveCat]=useState("All");
+  const[recCat,setRecCat]=useState("All");
   const[modal,setModal]=useState(null);
   const liveProducts=useProducts(PRODUCTS);
   const[selectedProduct,setSelectedProduct]=useState(()=>findProductByQuery(liveProducts));
@@ -2687,20 +2693,32 @@ export default function App(){
               {q&&<span className="section-view-all" onClick={()=>{setSearchQuery("");setSearchOpen(false);}}>✕ Clear</span>}
             </div>
 
-            {/* Use-case filter strip */}
+            {/* Category & Use-case filter strips */}
             {!q&&(
-              <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:20}}>
-                {["","Student","Office Work","Gaming","Video Editing","General Use","Home"].map(u=>{
-                  const active=filterTag===(u?"use:"+u:"");
-                  return(
-                    <button key={u} onClick={()=>setFilterTag(u?"use:"+u:"")}
-                      style={{padding:"6px 16px",fontSize:12,fontWeight:600,border:"1px solid "+(active?NAVY:"#dde2f0"),background:active?NAVY:"#fff",color:active?"#fff":"#555",cursor:"pointer",fontFamily:"inherit",transition:"all .15s"}}
-                      onMouseEnter={e=>{if(!active){e.target.style.borderColor=NAVY;e.target.style.color=NAVY;}}}
-                      onMouseLeave={e=>{if(!active){e.target.style.borderColor="#dde2f0";e.target.style.color="#555";}}}>
-                      {u||"All"}
+              <div style={{display:"flex",flexDirection:"column",gap:10,marginBottom:20}}>
+                <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
+                  <span style={{fontSize:10,fontWeight:700,color:"#888",textTransform:"uppercase",letterSpacing:".06em",marginRight:4}}>Category:</span>
+                  {["All","Laptops","Desktops","Printers","Accessories","Security & CCTV"].map(cat=>(
+                    <button key={cat} onClick={()=>setActiveCat(cat)}
+                      style={{padding:"5px 14px",fontSize:12,fontWeight:700,border:"1px solid "+(activeCat===cat?RED:"#dde2f0"),background:activeCat===cat?RED:"#fff",color:activeCat===cat?"#fff":NAVY,cursor:"pointer",fontFamily:"inherit",borderRadius:20,transition:"all .15s"}}>
+                      {cat}
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
+                <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
+                  <span style={{fontSize:10,fontWeight:700,color:"#888",textTransform:"uppercase",letterSpacing:".06em",marginRight:2}}>Best For:</span>
+                  {["","Student","Office Work","Gaming","Video Editing","General Use","Home"].map(u=>{
+                    const active=filterTag===(u?"use:"+u:"");
+                    return(
+                      <button key={u} onClick={()=>setFilterTag(u?"use:"+u:"")}
+                        style={{padding:"5px 14px",fontSize:12,fontWeight:600,border:"1px solid "+(active?NAVY:"#dde2f0"),background:active?NAVY:"#fff",color:active?"#fff":"#555",cursor:"pointer",fontFamily:"inherit",transition:"all .15s"}}
+                        onMouseEnter={e=>{if(!active){e.target.style.borderColor=NAVY;e.target.style.color=NAVY;}}}
+                        onMouseLeave={e=>{if(!active){e.target.style.borderColor="#dde2f0";e.target.style.color="#555";}}}>
+                        {u||"All Needs"}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </Fade>
@@ -2733,51 +2751,96 @@ export default function App(){
         </div>
       </div>
 
-      {/* STUDENT PICKS */}
+      {/* RECOMMENDED BY CATEGORY */}
       {(()=>{
-        const picks=PRODUCTS.filter(p=>p.studentPick&&p.inStock!==false);
+        const REC_CATS=["All","Laptops","Desktops","Printers","Accessories","Security & CCTV"];
+        const inStockAll=liveProducts.filter(p=>p.inStock!==false);
+        const picks=(()=>{
+          if(recCat==="All"){
+            const chosen=[];
+            for(const c of ["Laptops","Desktops","Printers","Accessories","Security & CCTV"]){
+              const catItems=inStockAll.filter(p=>p.cat===c);
+              const best=catItems.find(p=>p.recommended)||catItems.find(p=>p.studentPick)||catItems.find(p=>p.isNew)||catItems[0];
+              if(best) chosen.push(best);
+            }
+            return chosen;
+          }
+          const catItems=inStockAll.filter(p=>p.cat===recCat);
+          const flagged=catItems.filter(p=>p.recommended||p.studentPick);
+          return (flagged.length>0?flagged:catItems).slice(0,4);
+        })();
         if(!picks.length) return null;
         return(
           <div style={{background:"linear-gradient(135deg,#0B1F5E 0%,#1a3a8f 100%)",padding:"48px 0"}}>
             <div className="section">
-              <div style={{display:"flex",alignItems:"flex-end",justifyContent:"space-between",marginBottom:24,flexWrap:"wrap",gap:12}}>
+              <div style={{display:"flex",alignItems:"flex-end",justifyContent:"space-between",marginBottom:18,flexWrap:"wrap",gap:12}}>
                 <div>
-                  <div style={{fontSize:11,fontWeight:700,letterSpacing:".1em",textTransform:"uppercase",color:"rgba(255,255,255,.4)",marginBottom:8}}>NIT Silchar · Assam University · Cachar Medical College</div>
-                  <h2 style={{fontSize:26,fontWeight:800,color:"#fff",letterSpacing:"-.01em",lineHeight:1}}>Recommended for Students</h2>
-                  <div style={{fontSize:13,color:"rgba(255,255,255,.45)",marginTop:8}}>Handpicked — reliable, affordable, campus-ready</div>
+                  <div style={{fontSize:11,fontWeight:700,letterSpacing:".1em",textTransform:"uppercase",color:"rgba(255,255,255,.55)",marginBottom:6}}>Store Expert Picks · Anand Arcade, Silchar</div>
+                  <h2 style={{fontSize:26,fontWeight:800,color:"#fff",letterSpacing:"-.01em",lineHeight:1.1}}>Recommended by Category</h2>
+                  <div style={{fontSize:13,color:"rgba(255,255,255,.65)",marginTop:6}}>Handpicked in-stock winners for Silchar students, clinics, offices &amp; homes</div>
                 </div>
-                <button onClick={()=>{setActiveCat("Laptops");scroll("products-section");}}
-                  style={{background:"rgba(255,255,255,.1)",color:"rgba(255,255,255,.8)",border:"1px solid rgba(255,255,255,.2)",padding:"10px 20px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit",flexShrink:0,transition:"all .15s"}}
-                  onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.2)";}}
-                  onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,.1)";}}>
-                  View All Laptops →
+                <button onClick={()=>{setActiveCat(recCat);scroll("products-section");}}
+                  style={{background:"rgba(255,255,255,.12)",color:"#fff",border:"1px solid rgba(255,255,255,.25)",padding:"10px 18px",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",flexShrink:0}}>
+                  Browse All {recCat==="All"?"Products":recCat} →
                 </button>
               </div>
-              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12}}>
-                {picks.slice(0,4).map(p=>(
-                  <div key={p.id} onClick={()=>openProduct(p)}
-                    style={{background:"rgba(255,255,255,.06)",border:"1px solid rgba(255,255,255,.1)",cursor:"pointer",transition:"all .2s"}}
-                    onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.12)";e.currentTarget.style.borderColor="rgba(255,255,255,.25)";}}
-                    onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,.06)";e.currentTarget.style.borderColor="rgba(255,255,255,.1)";}}>
-                    <div style={{background:"rgba(255,255,255,.06)",height:160,display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden",position:"relative"}}>
-                      <div style={{position:"absolute",top:8,left:8,background:"#7c3aed",color:"#fff",fontSize:9,fontWeight:700,padding:"3px 8px",letterSpacing:".06em",textTransform:"uppercase"}}>Student Pick</div>
-                      {p.image?<img src={p.image} alt={p.name} style={{maxHeight:140,maxWidth:"100%",objectFit:"contain",padding:12}}/>:<span style={{fontSize:60}}>{p.icon}</span>}
-                    </div>
-                    <div style={{padding:"14px 16px"}}>
-                      <div style={{fontSize:10,color:"rgba(255,255,255,.35)",fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",marginBottom:4}}>{p.cat}</div>
-                      <div style={{fontWeight:700,fontSize:14,color:"#fff",marginBottom:4,lineHeight:1.3}}>{p.name}</div>
-                      <div style={{fontSize:11,color:"rgba(255,255,255,.4)",marginBottom:6,lineHeight:1.5}}>{p.spec}</div>
-                      {p.studentNote&&<div style={{fontSize:11,color:"#a78bfa",marginBottom:8,fontStyle:"italic"}}>{p.studentNote}</div>}
-                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:8}}>
-                        <div style={{fontWeight:800,fontSize:16,color:"#fff"}}>{p.price}</div>
-                        <button onClick={e=>{e.stopPropagation();window.open("https://wa.me/919435070738?text="+encodeURIComponent("Hi, I'm a student interested in:\n"+p.name+" — "+p.price+"\nIs it available?"),"_blank");}}
-                          style={{background:"#25D366",color:"#fff",border:"none",padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
-                          WhatsApp
+
+              {/* Category selector tabs */}
+              <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:22}}>
+                {REC_CATS.map(c=>(
+                  <button key={c} onClick={()=>setRecCat(c)}
+                    style={{
+                      padding:"7px 16px",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",borderRadius:20,
+                      border:"1px solid "+(recCat===c?RED:"rgba(255,255,255,.22)"),
+                      background:recCat===c?RED:"rgba(255,255,255,.08)",
+                      color:"#fff",transition:"all .15s",
+                    }}>
+                    {c==="All"?"⭐ All Top Picks":c}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(240px,1fr))",gap:14}}>
+                {picks.map(p=>{
+                  const inCmp=compareList.some(c=>c.id===p.id);
+                  const note=p.recommendedNote||p.studentNote||p.highlights?.[0]||"";
+                  return(
+                    <div key={p.id} onClick={()=>openProduct(p)}
+                      style={{background:"rgba(255,255,255,.08)",border:"1px solid rgba(255,255,255,.14)",borderRadius:8,overflow:"hidden",cursor:"pointer",display:"flex",flexDirection:"column",transition:"all .2s"}}
+                      onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,.14)";e.currentTarget.style.borderColor="rgba(255,255,255,.32)";}}
+                      onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,.08)";e.currentTarget.style.borderColor="rgba(255,255,255,.14)";}}>
+                      <div style={{background:"rgba(255,255,255,.94)",height:160,display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden",position:"relative"}}>
+                        <div style={{position:"absolute",top:8,left:8,background:p.studentPick?"#7c3aed":"#d97706",color:"#fff",fontSize:9,fontWeight:800,padding:"3px 8px",letterSpacing:".05em",textTransform:"uppercase",borderRadius:3}}>
+                          {p.studentPick?"★ Student Pick":"★ Top Pick"}
+                        </div>
+                        <button onClick={e=>{e.stopPropagation();handleCompare(p);}}
+                          style={{position:"absolute",top:8,right:8,background:inCmp?NAVY:"#fff",color:inCmp?"#fff":"#444",border:"1px solid "+(inCmp?NAVY:"#cbd5e1"),padding:"3px 8px",borderRadius:3,fontSize:9,fontWeight:700,cursor:"pointer"}}>
+                          {inCmp?"✓ Compare":"Compare"}
                         </button>
+                        {p.image?<img src={p.image} alt={p.name} style={{maxHeight:136,maxWidth:"100%",objectFit:"contain",padding:12}}/>:<span style={{fontSize:56}}>{p.icon}</span>}
+                      </div>
+                      <div style={{padding:"14px 16px",flex:1,display:"flex",flexDirection:"column"}}>
+                        <div style={{fontSize:10,color:"#fca5a5",fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",marginBottom:4}}>{p.cat}</div>
+                        <div style={{fontWeight:700,fontSize:15,color:"#fff",marginBottom:4,lineHeight:1.25}}>{p.name}</div>
+                        <div style={{fontSize:11,color:"rgba(255,255,255,.65)",marginBottom:8,lineHeight:1.45}}>{p.spec}</div>
+                        {note&&<div style={{fontSize:11,color:"#fde68a",marginBottom:10,lineHeight:1.45}}>★ {note}</div>}
+                        <div style={{marginTop:"auto",paddingTop:8,borderTop:"1px solid rgba(255,255,255,.12)",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
+                          <div style={{fontWeight:800,fontSize:17,color:"#fff"}}>{p.price}</div>
+                          <div style={{display:"flex",gap:6}}>
+                            <button onClick={e=>{e.stopPropagation();addToCart(p);}}
+                              style={{background:RED,color:"#fff",border:"none",padding:"6px 10px",fontSize:11,fontWeight:700,cursor:"pointer",borderRadius:4,fontFamily:"inherit"}}>
+                              + Cart
+                            </button>
+                            <button onClick={e=>{e.stopPropagation();window.open("https://wa.me/919435070738?text="+encodeURIComponent("Hi Advantage Silchar, I saw your Top Pick:\n"+p.name+" — "+p.price+"\nLink: "+getProductUrl(p)+"\nIs it in stock?"),"_blank");}}
+                              style={{background:"#25D366",color:"#fff",border:"none",padding:"6px 10px",fontSize:11,fontWeight:700,cursor:"pointer",borderRadius:4,fontFamily:"inherit"}}>
+                              WhatsApp
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>

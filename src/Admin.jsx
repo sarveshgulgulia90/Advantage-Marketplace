@@ -23,7 +23,7 @@ const SPEC_KEYS = {
   Accessories:      ["Type","Connectivity","Compatibility","Interface","Weight","Warranty"],
   "Security & CCTV":["Type","Resolution","Connectivity","Storage","Power","IR Range","Warranty"],
 };
-const EMPTY = {name:"",cat:"Laptops",price:"",icon:"💻",isNew:false,inStock:true,onOrder:false,orderDays:"3-5",badge:"",useCases:[],studentPick:false,studentNote:"",quantity:"",lowStockAt:"3",images:[],image:"",spec:"",specs:{},highlights:["","","",""],faqs:[{q:"",a:""},{q:"",a:""}]};
+const EMPTY = {name:"",cat:"Laptops",price:"",icon:"💻",isNew:false,inStock:true,onOrder:false,orderDays:"3-5",badge:"",useCases:[],studentPick:false,studentNote:"",recommended:false,recommendedNote:"",quantity:"",lowStockAt:"3",images:[],image:"",spec:"",specs:{},highlights:["","","",""],faqs:[{q:"",a:""},{q:"",a:""}]};
 
 function ls(){ try{ const s=localStorage.getItem(STORAGE_KEY); return s?JSON.parse(s):null; }catch{return null;} }
 function ss(a){ localStorage.setItem(STORAGE_KEY,JSON.stringify(a)); window.dispatchEvent(new Event("storage")); }
@@ -1328,6 +1328,7 @@ export default function Admin({defaultProducts,onExit}){
                     <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:2,flexWrap:"wrap"}}>
                       <span style={{fontWeight:700,fontSize:14,color:NAVY}}>{p.name}</span>
                       {p.isNew&&<span style={{background:RED,color:"#fff",fontSize:9,fontWeight:700,padding:"1px 6px",letterSpacing:".06em",textTransform:"uppercase"}}>NEW</span>}
+                      {(p.recommended||p.studentPick)&&<span style={{background:"#fef3c7",color:"#b45309",border:"1px solid #f59e0b",fontSize:9,fontWeight:700,padding:"1px 6px",letterSpacing:".04em",textTransform:"uppercase"}}>★ TOP PICK</span>}
                       {p.inStock===false&&<span style={{background:"#fff",color:"#dc2626",border:"1px solid #dc2626",fontSize:9,fontWeight:700,padding:"1px 6px",letterSpacing:".06em",textTransform:"uppercase"}}>OUT OF STOCK</span>}
                       {hasQty&&<span style={{background:low?"#fef3c7":"#f0fdf4",color:low?"#b45309":"#15803d",border:"1px solid "+(low?"#f59e0b":"#86efac"),fontSize:9,fontWeight:700,padding:"1px 6px",letterSpacing:".04em",textTransform:"uppercase"}}>Qty: {p.quantity}{low?" (Low)":""}</span>}
                       {(!p.image||p.image.endsWith(".svg"))&&<span style={{background:"#f1f5f9",color:"#64748b",border:"1px solid #cbd5e1",fontSize:9,fontWeight:600,padding:"1px 6px"}}>SVG Placeholder</span>}
@@ -1351,6 +1352,13 @@ export default function Admin({defaultProducts,onExit}){
                     <button onClick={()=>{setRestockPrefill(p);setTab("purchases");loadPurchases();}}
                       style={{padding:"4px 10px",fontSize:11,fontWeight:700,border:"1px solid #f59e0b",background:"#fffbeb",color:"#b45309",cursor:"pointer",fontFamily:"inherit"}}>
                       + Restock
+                    </button>
+                    <button onClick={()=>{
+                      const next=!p.recommended;
+                      persist(products.map(x=>x.id===p.id?{...x,recommended:next}:x));
+                      showToast(next?`${p.name} featured in ${p.cat}`:`Removed Top Pick from ${p.name}`);
+                    }} style={{padding:"4px 10px",fontSize:11,fontWeight:700,border:"1px solid "+(p.recommended?"#f59e0b":BORDER),background:p.recommended?"#fef3c7":"#fff",color:p.recommended?"#b45309":"#666",cursor:"pointer",fontFamily:"inherit"}}>
+                      {p.recommended?"★ Top Pick":"☆ Top Pick"}
                     </button>
                     <button onClick={()=>toggleNew(p.id)} style={{padding:"4px 10px",fontSize:11,fontWeight:600,border:"1px solid "+BORDER,background:"#fff",color:p.isNew?RED:"#888",cursor:"pointer",fontFamily:"inherit"}}>
                       {p.isNew?"Remove New":"Mark New"}
@@ -1428,13 +1436,29 @@ export default function Admin({defaultProducts,onExit}){
                       <input type="checkbox" checked={!!form.studentPick} onChange={e=>setForm(f=>({...f,studentPick:e.target.checked}))} style={{accentColor:"#7c3aed",width:14,height:14}}/>
                       Student Pick
                     </label>
+                    <label style={{display:"flex",alignItems:"center",gap:6,cursor:"pointer",fontSize:13,fontWeight:600,color:"#b45309"}}>
+                      <input type="checkbox" checked={!!form.recommended} onChange={e=>setForm(f=>({...f,recommended:e.target.checked}))} style={{accentColor:"#d97706",width:14,height:14}}/>
+                      ★ Recommended in Category
+                    </label>
                   </div>
-                  {form.studentPick&&(
-                    <div style={{marginTop:8}}>
-                      <label style={{fontSize:10,color:"#888",fontWeight:700,display:"block",marginBottom:4,textTransform:"uppercase",letterSpacing:".05em"}}>Student Note (optional)</label>
-                      <input className="adm-inp" value={form.studentNote||""} onChange={e=>setForm(f=>({...f,studentNote:e.target.value}))}
-                        placeholder="e.g. Approved for NIT CSE labs · Good for Assam University students"
-                        onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
+                  {(form.recommended||form.studentPick)&&(
+                    <div style={{display:"grid",gridTemplateColumns:form.recommended&&form.studentPick?"1fr 1fr":"1fr",gap:10,marginTop:8}}>
+                      {form.recommended&&(
+                        <div>
+                          <label style={{fontSize:10,color:"#b45309",fontWeight:700,display:"block",marginBottom:4,textTransform:"uppercase",letterSpacing:".05em"}}>Category Recommendation Reason</label>
+                          <input className="adm-inp" value={form.recommendedNote||""} onChange={e=>setForm(f=>({...f,recommendedNote:e.target.value}))}
+                            placeholder={`e.g. Best ${form.cat} for Silchar offices & clinics`}
+                            onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
+                        </div>
+                      )}
+                      {form.studentPick&&(
+                        <div>
+                          <label style={{fontSize:10,color:"#7c3aed",fontWeight:700,display:"block",marginBottom:4,textTransform:"uppercase",letterSpacing:".05em"}}>Student Note (optional)</label>
+                          <input className="adm-inp" value={form.studentNote||""} onChange={e=>setForm(f=>({...f,studentNote:e.target.value}))}
+                            placeholder="e.g. Approved for NIT CSE labs · Good for Assam University students"
+                            onFocus={e=>e.target.style.borderColor=NAVY} onBlur={e=>e.target.style.borderColor=BORDER}/>
+                        </div>
+                      )}
                     </div>
                   )}
                   <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
