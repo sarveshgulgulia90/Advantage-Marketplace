@@ -193,7 +193,7 @@ function SpecBadges({ specs, category }) {
   );
 }
 
-export default function PCBuilder({ onClose, products = [], onAddToCart }) {
+export default function PCBuilder({ onClose, products = [], onAddToCart, initialPreset = "" }) {
   const [categories, setCategories] = useState({});
   const [loading, setLoading] = useState(true);
   const [usingFallback, setUsingFallback] = useState(false);
@@ -228,6 +228,12 @@ export default function PCBuilder({ onClose, products = [], onAddToCart }) {
     const merged = mergeStoreProducts(dbData, products);
     setCategories(merged);
 
+    if (initialPreset) {
+      applyBudgetPreset(initialPreset, merged);
+      setLoading(false);
+      return;
+    }
+
     const defaults = {};
     for (const cat of ["GPU", "Monitor", "UPS", "Cooler"]) {
       const freeOpt = (merged[cat] || []).find(o => o.price === 0);
@@ -259,9 +265,9 @@ export default function PCBuilder({ onClose, products = [], onAddToCart }) {
     setLoading(false);
   }
 
-  function applyBudgetPreset(tier) {
+  function applyBudgetPreset(tier, sourceCategories = categories) {
     const pick = (cat, matcher, fallbackIdx = 0) => {
-      const list = (categories[cat] || []).filter(i => i.inStock !== false);
+      const list = (sourceCategories[cat] || []).filter(i => i.inStock !== false);
       return list.find(matcher) || list[Math.min(fallbackIdx, Math.max(0, list.length - 1))];
     };
 
@@ -309,7 +315,7 @@ export default function PCBuilder({ onClose, products = [], onAddToCart }) {
 
     // Ensure CPU/Motherboard/RAM compatibility in preset
     if (next.CPU?.specs?.socket && next.Motherboard?.specs?.socket && next.CPU.specs.socket !== next.Motherboard.specs.socket) {
-      const compatibleMb = (categories.Motherboard || []).find(m => m.specs?.socket === next.CPU.specs.socket && m.inStock !== false);
+      const compatibleMb = (sourceCategories.Motherboard || []).find(m => m.specs?.socket === next.CPU.specs.socket && m.inStock !== false);
       if (compatibleMb) next.Motherboard = compatibleMb;
     }
 

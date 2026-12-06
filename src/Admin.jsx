@@ -15,7 +15,7 @@ const STORE_ADDRESS = "Anand Arcade, Hospital Rd, opposite Civil Hospital, Bilpa
 const STORAGE_KEY = "advantage_products";
 
 const CATS = ["Laptops","Desktops","Printers","Accessories","Security & CCTV"];
-const USE_CASES = ["Student","Office Work","Gaming","Video Editing","General Use","Home"];
+const USE_CASES = ["Student","Office Work","Gaming","Video Editing","Home","Security","General Use"];
 const SPEC_KEYS = {
   Laptops:          ["Processor","RAM","Storage","Display","Graphics","Operating System","Battery","Ports","Connectivity","Weight","Warranty"],
   Desktops:         ["Processor","RAM","Storage","Form Factor","Graphics","Operating System","Ports","Connectivity","Warranty"],

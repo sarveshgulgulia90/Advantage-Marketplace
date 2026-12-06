@@ -66,11 +66,13 @@ function useProducts(defaults) {
 
 const PRODUCTS = [
   { id:1,  name:"HP Pavilion 15",           cat:"Laptops",    icon:"💻", isNew:false, price:"₹52,990",
+    useCases:["Student","Office Work","Home"],
     spec:"Intel i5-1235U · 8GB RAM · 512GB SSD · Win 11", image:"/products/hp-pavilion.svg",
     images:["/products/hp-pavilion.svg"],
     specs:{"Processor":"Intel Core i5-1235U (12th Gen, 10 Cores)","RAM":"8GB DDR4 (Expandable to 16GB)","Storage":"512GB NVMe SSD","Display":"15.6\" FHD IPS Anti-Glare (1920×1080)","Graphics":"Intel Iris Xe Graphics","Operating System":"Windows 11 Home","Battery":"41Wh, Up to 7 Hours","Ports":"2× USB-A, 1× USB-C, HDMI, SD Card, 3.5mm","Connectivity":"Wi-Fi 6, Bluetooth 5.0","Weight":"1.75 kg","Warranty":"1 Year On-site"},
     highlights:["12th Gen Intel Processor","Fast NVMe SSD","FHD IPS Display","Windows 11 Pre-installed"] },
   { id:2,  name:"Lenovo IdeaPad Slim 3",    cat:"Laptops",    icon:"💻", isNew:true,  price:"₹46,500",
+    useCases:["Student","Office Work","Gaming","General Use"],
     spec:"AMD Ryzen 5 · 16GB RAM · 512GB SSD · Win 11", image:"/products/lenovo-ideapad.svg",
     images:["/products/lenovo-ideapad.svg"],
     studentPick: true, studentNote: "Top choice for engineering and BCA students in Silchar",
@@ -78,33 +80,39 @@ const PRODUCTS = [
     specs:{"Processor":"AMD Ryzen 5 7520U (4 Cores, up to 4.3GHz)","RAM":"16GB LPDDR5 (Soldered)","Storage":"512GB NVMe SSD","Display":"15.6\" FHD IPS (1920×1080, 300 Nits)","Graphics":"AMD Radeon 610M Integrated","Operating System":"Windows 11 Home","Battery":"47Wh, Up to 9 Hours","Ports":"2× USB-A 3.2, 1× USB-C, HDMI 1.4, 3.5mm","Connectivity":"Wi-Fi 6, Bluetooth 5.1","Weight":"1.62 kg","Warranty":"1 Year On-site"},
     highlights:["AMD Ryzen 5 Processor","16GB RAM — Best Value","9 Hr Battery Life","Slim & Lightweight"] },
   { id:3,  name:"Asus VivoBook 15 OLED",    cat:"Laptops",    icon:"💻", isNew:false, price:"₹44,990",
+    useCases:["Student","Video Editing","Home"],
     spec:"Intel i3-1215U · 8GB RAM · 512GB SSD · OLED", image:"/products/asus-vivobook.svg",
     images:["/products/asus-vivobook.svg"],
     specs:{"Processor":"Intel Core i3-1215U (12th Gen, 6 Cores)","RAM":"8GB DDR4 (Expandable to 12GB)","Storage":"512GB M.2 NVMe SSD","Display":"15.6\" FHD OLED (1920×1080, 600 Nits, VESA HDR)","Graphics":"Intel UHD Graphics","Operating System":"Windows 11 Home","Battery":"42Wh, Up to 6 Hours","Ports":"1× USB-A 3.2, 2× USB-A 2.0, 1× USB-C, HDMI, 3.5mm","Connectivity":"Wi-Fi 6E, Bluetooth 5.0","Weight":"1.80 kg","Warranty":"1 Year On-site"},
     highlights:["OLED Display — Vivid Colours","12th Gen Intel Core i3","512GB Fast SSD","TÜV Rheinland Eye Care"] },
   { id:4,  name:"Dell Inspiron 15",          cat:"Laptops",    icon:"💻", isNew:false, price:"₹55,000",
+    useCases:["Office Work","Student","Video Editing"],
     spec:"Intel i5 · 16GB RAM · 1TB HDD + 256GB SSD", image:"/products/dell-inspiron.svg",
     images:["/products/dell-inspiron.svg"],
     specs:{"Processor":"Intel Core i5-1235U (12th Gen)","RAM":"16GB DDR4 (2 Slots, Expandable to 32GB)","Storage":"256GB SSD + 1TB HDD","Display":"15.6\" FHD WVA Anti-Glare (1920×1080)","Graphics":"Intel UHD Graphics","Operating System":"Windows 11 Home","Battery":"54Wh, Up to 8 Hours","Ports":"2× USB-A, 1× USB-C, HDMI, SD Card, RJ-45, 3.5mm","Connectivity":"Wi-Fi 6, Bluetooth 5.2","Weight":"1.86 kg","Warranty":"1 Year On-site"},
     highlights:["Dual Storage — SSD + HDD","16GB RAM Standard","RJ-45 Ethernet Port","Dell Reliability"] },
   { id:5,  name:"HP 280 Pro G9 Desktop",    cat:"Desktops",   icon:"🖥️", isNew:false, price:"₹36,000",
+    useCases:["Office Work","Home"],
     spec:"Core i3-12100 · 8GB · 1TB HDD · Win 11", image:"/products/hp-desktop.svg",
     images:["/products/hp-desktop.svg"],
     specs:{"Processor":"Intel Core i3-12100 (12th Gen, 4 Cores, up to 4.3GHz)","RAM":"8GB DDR4 (Expandable to 64GB)","Storage":"1TB SATA HDD","Form Factor":"Micro Tower","Graphics":"Intel UHD Graphics 730","Operating System":"Windows 11 Pro","Ports":"USB-A 3.2, USB-C, DisplayPort, VGA, RJ-45","Connectivity":"Intel Gigabit Ethernet","Warranty":"1 Year On-site"},
     highlights:["12th Gen Intel Core i3","Windows 11 Pro Included","Easily Upgradeable","Ideal for Office"] },
   { id:6,  name:"Dell Vostro 3020",          cat:"Desktops",   icon:"🖥️", isNew:true,  price:"₹42,500",
+    useCases:["Office Work","Gaming","Video Editing"],
     spec:"Core i5 · 8GB · 512GB SSD · Win 11 Pro", image:"/products/dell-desktop.svg",
     images:["/products/dell-desktop.svg"],
     recommended: true, recommendedNote: "Most popular i5 office & clinic billing desktop in Silchar",
     specs:{"Processor":"Intel Core i5-12400 (12th Gen, 6 Cores, up to 4.4GHz)","RAM":"8GB DDR4 (Expandable to 64GB)","Storage":"512GB M.2 NVMe SSD","Form Factor":"Small Form Factor (SFF)","Graphics":"Intel UHD Graphics 730","Operating System":"Windows 11 Pro","Ports":"4× USB-A, 1× USB-C, HDMI, DisplayPort, RJ-45","Connectivity":"Gigabit Ethernet, Bluetooth 5.0, Wi-Fi 6","Warranty":"1 Year ProSupport On-site"},
     highlights:["Core i5 12th Gen SFF PC","512GB NVMe SSD","Win 11 Pro for Business","Dell ProSupport"] },
   { id:7,  name:"Canon PIXMA G3770",         cat:"Printers",   icon:"🖨️", isNew:false, price:"₹14,499",
+    useCases:["Home","Student","Office Work"],
     spec:"Wireless · All-in-One · Color Ink Tank", image:"/products/canon-printer.svg",
     images:["/products/canon-printer.svg"],
     recommended: true, recommendedNote: "Lowest print cost for Silchar clinics, schools & home offices",
     specs:{"Type":"Ink Tank All-in-One (Print, Scan, Copy)","Print Technology":"FINE Inkjet","Print Speed":"Up to 11 ipm (Black), 6 ipm (Color)","Print Resolution":"4800 × 1200 dpi","Connectivity":"Wi-Fi, USB","Scanner":"Flatbed CIS, 600 × 1200 dpi","Paper Size":"A4, A5, B5, Letter, Legal","Page Yield":"Approx. 6,000 (Black), 7,700 (Color)","Warranty":"1 Year On-site"},
     highlights:["High-Yield Ink Tank","Wi-Fi Direct Printing","Low Cost Per Page","Print + Scan + Copy"] },
   { id:8,  name:"HP LaserJet 107a",          cat:"Printers",   icon:"🖨️", isNew:false, price:"₹8,299",
+    useCases:["Office Work","General Use"],
     spec:"Mono Laser · 20ppm · USB · Compact", image:"/products/hp-printer.svg",
     images:["/products/hp-printer.svg"],
     specs:{"Type":"Mono Laser Printer","Print Speed":"20 ppm","Print Resolution":"600 × 600 dpi (up to 1200 × 1200)","First Page Out":"7.8 seconds","Connectivity":"USB 2.0","Paper Capacity":"150 Sheet Input Tray","Toner Cartridge":"HP 106A Black (~1,000 pages)","Warranty":"1 Year On-site"},
@@ -120,6 +128,7 @@ const PRODUCTS = [
     specs:{"Screen Size":"21.5 Inches","Panel Type":"IPS","Resolution":"1920 × 1080 (Full HD)","Brightness":"250 cd/m²","Refresh Rate":"75 Hz","Response Time":"8ms (GtG)","Ports":"1× HDMI, 1× VGA","Stand":"Tilt Adjustable","Eye Care":"ComfortView, Flicker-Free","Warranty":"3 Years"},
     highlights:["IPS Panel — Wide Viewing Angle","75Hz Refresh Rate","Flicker-Free & Low Blue Light","HDMI + VGA"] },
   { id:11, name:"HP 27\" FHD Monitor",       cat:"Accessories",icon:"🖥️", isNew:true,  price:"₹18,500",
+    useCases:["Video Editing","Gaming","Office Work","Student"],
     spec:"Full HD IPS · HDMI · Low Blue Light · 75Hz", image:"/products/hp-monitor.svg",
     images:["/products/hp-monitor.svg"],
     recommended: true, recommendedNote: "Crisp TÜV Eye-Care IPS monitor for coding, editing & office work",
@@ -131,12 +140,14 @@ const PRODUCTS = [
     specs:{"Capacity":"1TB","Interface":"USB 3.0 (USB 2.0 Compatible)","Form Factor":"2.5\" Portable","Transfer Speed":"Up to 120 MB/s","Compatibility":"Windows, Mac, PS4, Xbox","Power":"Bus Powered (No adapter)","Weight":"159 g","Warranty":"2 Years"},
     highlights:["1TB Portable Storage","USB 3.0 Fast Transfer","Works with PC, Mac & Consoles","Bus Powered"] },
   { id:13, name:"CP Plus 2MP Dome Camera",   cat:"Security & CCTV", icon:"📹", isNew:true, price:"₹1,850",
+    useCases:["Security","Office Work","Home"],
     spec:"1080P Full HD · 20m IR Night Vision · Indoor", image:"/products/cpplus-cctv.svg",
     images:["/products/cpplus-cctv.svg"],
     recommended: true, recommendedNote: "Most installed HD indoor camera for Hospital Rd shops & clinics",
     specs:{"Type":"2MP HD Dome CCTV Camera","Resolution":"1080P (1920×1080)","Lens":"3.6mm Fixed Lens","IR Range":"Up to 20 Metres Night Vision","Sensor":"1/2.7\" CMOS Image Sensor","Compatibility":"HDx, AHD, HDCVI, CVBS","Housing":"High Quality Plastic Housing","Warranty":"2 Years CP Plus Warranty"},
     highlights:["Crisp 1080P Full HD","Crystal Clear Night Vision","Wide Angle Viewing","2-Year Brand Warranty"] },
   { id:14, name:"Hikvision 4-CH Turbo HD DVR", cat:"Security & CCTV", icon:"📹", isNew:false, price:"₹6,999",
+    useCases:["Security","Office Work","Home"],
     spec:"4-Channel · 1080P · Mobile App Live View", image:"/products/hikvision-dvr.svg",
     images:["/products/hikvision-dvr.svg"],
     specs:{"Channels":"4 Channels HD Video Input","Encoding":"H.265 Pro+ / H.265 Compression","Audio":"1-ch Audio In / Out via RCA","Output":"HDMI and VGA Output up to 1080p","Storage":"1 SATA Interface (Supports up to 4TB)","Network":"1 RJ45 10/100M Ethernet Port","Mobile App":"Hik-Connect for iOS & Android","Warranty":"2 Years Official Warranty"},
@@ -1979,6 +1990,7 @@ export default function App(){
   const scrollY=useScrollY();
   const[adminOpen,setAdminOpen]=useState(()=>isAdminRoute());
   const[pcBuilderOpen,setPcBuilderOpen]=useState(false);
+  const[pcBuilderPreset,setPcBuilderPreset]=useState("");
   const[repairOpen,setRepairOpen]=useState(false);
   const[serviceTrackerOpen,setServiceTrackerOpen]=useState(false);
   const[trackerTab,setTrackerTab]=useState("repair");
@@ -2102,6 +2114,8 @@ export default function App(){
   const[slide,setSlide]=useState(0);
   const[activeCat,setActiveCat]=useState("All");
   const[recCat,setRecCat]=useState("All");
+  const[selectedNeed,setSelectedNeed]=useState("Student");
+  const[needBudget,setNeedBudget]=useState("all");
   const[modal,setModal]=useState(null);
   const liveProducts=useProducts(PRODUCTS);
   const[selectedProduct,setSelectedProduct]=useState(()=>findProductByQuery(liveProducts));
@@ -2680,6 +2694,150 @@ export default function App(){
         </div>
       </div>
 
+      {/* RECOMMENDED BY USER NEED */}
+      {(()=>{
+        const NEED_PROFILES=[
+          {id:"Student",icon:"🎓",label:"Student & Coding",desc:"NIT Silchar, Assam University & college — fast NVMe SSD, 8–16GB RAM & long battery",pcPreset:"student"},
+          {id:"Office Work",icon:"🏥",label:"Office, Clinic & Billing",desc:"Hospital Rd clinics, Tally billing & offices — reliable desktops, printers & monitors",pcPreset:"office"},
+          {id:"Gaming",icon:"🎮",label:"Gaming & Multitasking",desc:"Smooth FPS builds, fast Ryzen/Core i5 systems & 16GB RAM setups",pcPreset:"gaming"},
+          {id:"Video Editing",icon:"🎬",label:"Creator & Design",desc:"OLED/27\" IPS displays, 16GB RAM & high storage for photo/video work",pcPreset:"gaming"},
+          {id:"Home",icon:"🏠",label:"Home & Online Classes",desc:"Value laptops, ink-tank home printers & portable backup drives",pcPreset:"office"},
+          {id:"Security",icon:"🛡️",label:"Shop & Home Security",desc:"HD night-vision CCTV cameras & mobile-view DVR kits",pcPreset:""},
+        ];
+        const BUDGETS=[
+          {id:"all",label:"Any Budget",min:0,max:Infinity},
+          {id:"under20",label:"Under ₹20,000",min:0,max:20000},
+          {id:"20to45",label:"₹20,000 – ₹45,000",min:20000,max:45000},
+          {id:"45to60",label:"₹45,000 – ₹60,000",min:45000,max:60000},
+        ];
+        const activeProfile=NEED_PROFILES.find(n=>n.id===selectedNeed)||NEED_PROFILES[0];
+        const budgetObj=BUDGETS.find(b=>b.id===needBudget)||BUDGETS[0];
+        const parsePr=str=>parseFloat(String(str||"").replace(/[^0-9.]/g,""))||0;
+
+        const needMatches=liveProducts.filter(p=>{
+          if(p.inStock===false) return false;
+          const pr=parsePr(p.price);
+          if(pr<budgetObj.min||pr>budgetObj.max) return false;
+          if(Array.isArray(p.useCases)&&p.useCases.includes(selectedNeed)) return true;
+          const sp=JSON.stringify(p.specs||{}).toLowerCase()+" "+(p.spec||"").toLowerCase();
+          if(selectedNeed==="Student") return p.cat==="Laptops"||p.studentPick||sp.includes("ssd");
+          if(selectedNeed==="Office Work") return p.cat==="Desktops"||p.cat==="Printers"||p.cat==="Monitors";
+          if(selectedNeed==="Gaming") return sp.includes("rtx")||sp.includes("gtx")||sp.includes("16gb")||sp.includes("i5");
+          if(selectedNeed==="Video Editing") return sp.includes("oled")||sp.includes("16gb")||sp.includes("27");
+          if(selectedNeed==="Home") return pr<=50000;
+          if(selectedNeed==="Security") return p.cat==="Security & CCTV";
+          return true;
+        }).sort((a,b)=>{
+          const score=x=>(Array.isArray(x.useCases)&&x.useCases.includes(selectedNeed)?10:0)+(x.recommended?5:0)+(x.studentPick?3:0);
+          return score(b)-score(a);
+        }).slice(0,4);
+
+        return(
+          <div style={{background:"#f8fafc",borderBottom:"1px solid #dde2f0",padding:"44px 0"}}>
+            <div className="section">
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",marginBottom:18,flexWrap:"wrap",gap:12}}>
+                <div>
+                  <div style={{fontSize:11,fontWeight:700,letterSpacing:".1em",textTransform:"uppercase",color:RED,marginBottom:6}}>Not Sure What Specs To Buy?</div>
+                  <h2 className="section-title" style={{marginBottom:4}}>Recommended by Your Need</h2>
+                  <div style={{fontSize:13,color:"#64748b"}}>Pick what you'll use it for + your budget — we'll highlight the best in-stock options in Silchar.</div>
+                </div>
+                {activeProfile.pcPreset&&(
+                  <button onClick={()=>{setPcBuilderPreset(activeProfile.pcPreset);setPcBuilderOpen(true);}}
+                    style={{background:NAVY,color:"#fff",border:"none",padding:"10px 18px",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",borderRadius:4,flexShrink:0}}>
+                    🛠️ Build Custom PC for {activeProfile.label} →
+                  </button>
+                )}
+              </div>
+
+              {/* User Need Profile Selector */}
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(175px,1fr))",gap:8,marginBottom:14}}>
+                {NEED_PROFILES.map(n=>{
+                  const active=selectedNeed===n.id;
+                  return(
+                    <button key={n.id} onClick={()=>setSelectedNeed(n.id)}
+                      style={{
+                        textAlign:"left",padding:"12px 14px",borderRadius:6,cursor:"pointer",fontFamily:"inherit",
+                        background:active?NAVY:"#fff",color:active?"#fff":NAVY,
+                        border:"1.5px solid "+(active?NAVY:"#dde2f0"),
+                        boxShadow:active?"0 6px 18px rgba(11,31,94,.14)":"none",transition:"all .15s",
+                      }}>
+                      <div style={{fontSize:18,marginBottom:4}}>{n.icon}</div>
+                      <div style={{fontSize:13,fontWeight:700}}>{n.label}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Need Description + Budget Pills */}
+              <div style={{background:"#fff",border:"1px solid #dde2f0",padding:"12px 16px",marginBottom:18,display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:10,borderRadius:6}}>
+                <div style={{fontSize:13,color:NAVY,fontWeight:600}}>
+                  {activeProfile.icon} <strong>{activeProfile.label}:</strong> <span style={{color:"#555",fontWeight:400}}>{activeProfile.desc}</span>
+                </div>
+                <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                  {BUDGETS.map(b=>(
+                    <button key={b.id} onClick={()=>setNeedBudget(b.id)}
+                      style={{padding:"5px 12px",fontSize:11,fontWeight:700,borderRadius:16,cursor:"pointer",fontFamily:"inherit",border:"1px solid "+(needBudget===b.id?RED:"#dde2f0"),background:needBudget===b.id?RED:"#f8fafc",color:needBudget===b.id?"#fff":"#555"}}>
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {needMatches.length===0?(
+                <div style={{background:"#fff",border:"1px solid #dde2f0",padding:"28px",textAlign:"center",borderRadius:6}}>
+                  <div style={{fontSize:14,fontWeight:700,color:NAVY,marginBottom:6}}>No in-stock items match {activeProfile.label} in this budget</div>
+                  <div style={{display:"flex",gap:10,justifyContent:"center",flexWrap:"wrap",marginTop:10}}>
+                    <button onClick={()=>setNeedBudget("all")} style={{background:NAVY,color:"#fff",border:"none",padding:"8px 16px",fontSize:12,fontWeight:700,cursor:"pointer",borderRadius:4}}>Show Any Budget</button>
+                    {activeProfile.pcPreset&&<button onClick={()=>{setPcBuilderPreset(activeProfile.pcPreset);setPcBuilderOpen(true);}} style={{background:RED,color:"#fff",border:"none",padding:"8px 16px",fontSize:12,fontWeight:700,cursor:"pointer",borderRadius:4}}>Configure Custom PC Build</button>}
+                  </div>
+                </div>
+              ):(
+                <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(250px,1fr))",gap:14}}>
+                  {needMatches.map(p=>{
+                    const inCmp=compareList.some(c=>c.id===p.id);
+                    return(
+                      <div key={p.id} onClick={()=>openProduct(p)}
+                        style={{background:"#fff",border:"1.5px solid #dde2f0",borderRadius:8,overflow:"hidden",cursor:"pointer",display:"flex",flexDirection:"column",transition:"all .18s",boxShadow:"0 2px 10px rgba(11,31,94,.05)"}}
+                        onMouseEnter={e=>{e.currentTarget.style.borderColor=NAVY;e.currentTarget.style.transform="translateY(-2px)";}}
+                        onMouseLeave={e=>{e.currentTarget.style.borderColor="#dde2f0";e.currentTarget.style.transform="none";}}>
+                        <div style={{background:"#f8fafc",height:155,display:"flex",alignItems:"center",justifyContent:"center",position:"relative",padding:14}}>
+                          <span style={{position:"absolute",top:8,left:8,background:NAVY,color:"#fff",fontSize:9,fontWeight:800,padding:"3px 8px",borderRadius:3,textTransform:"uppercase"}}>
+                            Fits {activeProfile.label}
+                          </span>
+                          <button onClick={e=>{e.stopPropagation();handleCompare(p);}}
+                            style={{position:"absolute",top:8,right:8,background:inCmp?RED:"#fff",color:inCmp?"#fff":"#555",border:"1px solid "+(inCmp?RED:"#cbd5e1"),padding:"3px 8px",borderRadius:3,fontSize:9,fontWeight:700,cursor:"pointer"}}>
+                            {inCmp?"✓ Compare":"Compare"}
+                          </button>
+                          {p.image?<img src={p.image} alt={p.name} style={{maxHeight:130,maxWidth:"100%",objectFit:"contain"}}/>:<span style={{fontSize:54}}>{p.icon}</span>}
+                        </div>
+                        <div style={{padding:"14px 16px",flex:1,display:"flex",flexDirection:"column"}}>
+                          <div style={{fontSize:10,fontWeight:700,color:RED,textTransform:"uppercase",letterSpacing:".06em",marginBottom:3}}>{p.cat}</div>
+                          <div style={{fontSize:15,fontWeight:700,color:NAVY,marginBottom:4}}>{p.name}</div>
+                          <div style={{fontSize:11,color:"#64748b",marginBottom:10,lineHeight:1.45}}>{p.spec}</div>
+                          <div style={{marginTop:"auto",paddingTop:8,borderTop:"1px solid #f1f5f9",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
+                            <div style={{fontSize:18,fontWeight:800,color:NAVY}}>{p.price}</div>
+                            <div style={{display:"flex",gap:6}}>
+                              <button onClick={e=>{e.stopPropagation();addToCart(p);}}
+                                style={{background:NAVY,color:"#fff",border:"none",padding:"6px 10px",fontSize:11,fontWeight:700,cursor:"pointer",borderRadius:4,fontFamily:"inherit"}}>
+                                + Cart
+                              </button>
+                              <button onClick={e=>{e.stopPropagation();window.open("https://wa.me/919435070738?text="+encodeURIComponent(`Hi Advantage Silchar, I need a setup for ${activeProfile.label}:\n${p.name} — ${p.price}\n${getProductUrl(p)}\nIs it ready at Anand Arcade?`),"_blank");}}
+                                style={{background:"#25D366",color:"#fff",border:"none",padding:"6px 10px",fontSize:11,fontWeight:700,cursor:"pointer",borderRadius:4,fontFamily:"inherit"}}>
+                                WhatsApp
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* PRODUCTS */}
       <div id="products-section" style={{borderBottom:"1px solid #dde2f0"}}>
         <div className="section">
@@ -3162,7 +3320,7 @@ export default function App(){
 
       {compareOpen&&<CompareModal list={compareList} onClose={()=>setCompareOpen(false)} onQuote={setModal} onAddToCart={addToCart}/>}
       {modal&&<QuoteModal product={modal} onClose={()=>setModal(null)}/>}
-      {pcBuilderOpen&&<PCBuilder products={products} onAddToCart={items=>{addToCart(items);setPcBuilderOpen(false);setCartOpen(true);}} onClose={()=>setPcBuilderOpen(false)}/>}
+      {pcBuilderOpen&&<PCBuilder initialPreset={pcBuilderPreset} products={liveProducts} onAddToCart={items=>{addToCart(items);setPcBuilderOpen(false);setPcBuilderPreset("");setCartOpen(true);}} onClose={()=>{setPcBuilderOpen(false);setPcBuilderPreset("");}}/>}
       {repairOpen&&<RepairModal onClose={()=>setRepairOpen(false)}/>}
       {serviceTrackerOpen&&<TrackingWarrantyModal initialTab={trackerTab} onClose={()=>setServiceTrackerOpen(false)}/>}
       {bulkQuoteOpen&&<BulkQuoteModal onClose={()=>setBulkQuoteOpen(false)}/>}
