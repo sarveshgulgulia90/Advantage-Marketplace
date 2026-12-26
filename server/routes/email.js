@@ -3,6 +3,16 @@ const router     = express.Router();
 const nodemailer = require("nodemailer");
 const adminAuth  = require("../middleware/auth");
 
+function escHtml(v) {
+  return String(v ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[ch]));
+}
+
 // POST /api/email/invoice — admin sends invoice email to customer
 router.post("/invoice", adminAuth, async (req, res) => {
   const {
@@ -30,15 +40,25 @@ router.post("/invoice", adminAuth, async (req, res) => {
   const rows = (items || []).map(it => `
     <tr>
       <td style="padding:10px 12px;border-bottom:1px solid #f0f0f0;">
-        <div>${it.desc}</div>
-        ${it.serialNo ? `<div style="font-size:10px;color:#666;margin-top:2px;">S/N: ${it.serialNo}${it.warranty ? " · Warranty: " + it.warranty : ""}</div>` : (it.warranty ? `<div style="font-size:10px;color:#666;margin-top:2px;">Warranty: ${it.warranty}</div>` : "")}
+        <div>${escHtml(it.desc)}</div>
+        ${it.serialNo ? `<div style="font-size:10px;color:#666;margin-top:2px;">S/N: ${escHtml(it.serialNo)}${it.warranty ? " · Warranty: " + escHtml(it.warranty) : ""}</div>` : (it.warranty ? `<div style="font-size:10px;color:#666;margin-top:2px;">Warranty: ${escHtml(it.warranty)}</div>` : "")}
       </td>
-      <td style="padding:10px 8px;border-bottom:1px solid #f0f0f0;text-align:center;font-size:12px;color:#666;">${it.hsn || "8471"}</td>
-      <td style="padding:10px 8px;border-bottom:1px solid #f0f0f0;text-align:center;">${it.qty}</td>
+      <td style="padding:10px 8px;border-bottom:1px solid #f0f0f0;text-align:center;font-size:12px;color:#666;">${escHtml(it.hsn || "8471")}</td>
+      <td style="padding:10px 8px;border-bottom:1px solid #f0f0f0;text-align:center;">${escHtml(it.qty)}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #f0f0f0;text-align:right;">Rs.${parseFloat(it.rate||0).toLocaleString("en-IN")}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #f0f0f0;text-align:right;font-weight:600;">Rs.${parseFloat(it.amount||0).toLocaleString("en-IN")}</td>
     </tr>`
   ).join("");
+
+  const safeCustomerName = escHtml(customerName);
+  const safeInvNo = escHtml(invNo);
+  const safeDate = escHtml(date);
+  const safeNotes = escHtml(notes);
+  const safePhone = escHtml(phone || "—");
+  const safeTo = escHtml(to);
+  const safeBuyerGstin = escHtml(buyerGstin);
+  const safeStoreGstin = escHtml(storeGstin);
+  const safePaymentStatus = escHtml(paymentStatus);
 
   const html = `
 <!DOCTYPE html>
@@ -53,23 +73,23 @@ router.post("/invoice", adminAuth, async (req, res) => {
       <div style="font-size:11px;color:rgba(255,255,255,.6);margin-top:6px;line-height:1.7;">
         Anand Arcade, Hospital Rd, opposite Civil Hospital, Bilpar, Kanakpur<br/>
         Silchar, Kanakpur Part-II, Assam 788001 &nbsp;|&nbsp; 9435070738
-        ${storeGstin ? `<br/>GSTIN: <strong>${storeGstin}</strong>` : ""}
+        ${storeGstin ? `<br/>GSTIN: <strong>${safeStoreGstin}</strong>` : ""}
       </div>
     </div>
     <div style="text-align:right;">
       <div style="font-size:22px;font-weight:900;color:#fff;letter-spacing:.04em;">${gst ? "TAX INVOICE" : "INVOICE"}</div>
-      <div style="font-size:12px;color:rgba(255,255,255,.65);margin-top:4px;">${invNo}</div>
-      <div style="font-size:12px;color:rgba(255,255,255,.65);">${date}</div>
-      ${paymentStatus ? `<div style="font-size:11px;color:#4ade80;margin-top:4px;font-weight:700;">Status: ${paymentStatus}</div>` : ""}
+      <div style="font-size:12px;color:rgba(255,255,255,.65);margin-top:4px;">${safeInvNo}</div>
+      <div style="font-size:12px;color:rgba(255,255,255,.65);">${safeDate}</div>
+      ${paymentStatus ? `<div style="font-size:11px;color:#4ade80;margin-top:4px;font-weight:700;">Status: ${safePaymentStatus}</div>` : ""}
     </div>
   </div>
 
   <div style="background:#f5f7fa;padding:16px 28px;border-bottom:1px solid #e2e4ea;">
     <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#888;margin-bottom:6px;">Bill To</div>
-    <div style="font-size:16px;font-weight:700;color:#0B1F5E;">${customerName}</div>
+    <div style="font-size:16px;font-weight:700;color:#0B1F5E;">${safeCustomerName}</div>
     <div style="font-size:12px;color:#666;margin-top:3px;">
-      Phone: ${phone || "—"} &nbsp;|&nbsp; Email: ${to}
-      ${buyerGstin ? `<br/>Customer GSTIN: <strong>${buyerGstin}</strong>` : ""}
+      Phone: ${safePhone} &nbsp;|&nbsp; Email: ${safeTo}
+      ${buyerGstin ? `<br/>Customer GSTIN: <strong>${safeBuyerGstin}</strong>` : ""}
     </div>
   </div>
 
@@ -102,7 +122,7 @@ router.post("/invoice", adminAuth, async (req, res) => {
     </table>
   </div>
 
-  ${notes ? `<div style="margin:0 28px 20px;padding:14px 16px;background:#f5f7fa;border:1px solid #e2e4ea;font-size:12px;color:#555;line-height:1.7;"><strong>Notes:</strong> ${notes}</div>` : ""}
+  ${notes ? `<div style="margin:0 28px 20px;padding:14px 16px;background:#f5f7fa;border:1px solid #e2e4ea;font-size:12px;color:#555;line-height:1.7;"><strong>Notes:</strong> ${safeNotes}</div>` : ""}
 
   <div style="background:#0B1F5E;padding:16px 28px;text-align:center;">
     <div style="font-size:11px;color:rgba(255,255,255,.5);">

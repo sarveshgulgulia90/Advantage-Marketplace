@@ -1,3 +1,4 @@
+const crypto    = require("crypto");
 const express   = require("express");
 const router    = express.Router();
 const mongoose  = require("mongoose");
@@ -5,7 +6,16 @@ const bcrypt    = require("bcryptjs");
 const jwt       = require("jsonwebtoken");
 const adminAuth = require("../middleware/auth");
 
-const JWT_SECRET = process.env.JWT_SECRET || "advantage_jwt_2025";
+function getJwtSecret() {
+  return process.env.JWT_SECRET || "";
+}
+
+function safeEqual(a, b) {
+  const bufA = Buffer.from(String(a));
+  const bufB = Buffer.from(String(b));
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 const User = mongoose.models.User || mongoose.model("User",
   new mongoose.Schema({
@@ -16,13 +26,19 @@ const User = mongoose.models.User || mongoose.model("User",
   }, { timestamps: true })
 );
 
-function sign(id){ return jwt.sign({id}, JWT_SECRET, {expiresIn:"7d"}); }
+function sign(id){
+  const secret = getJwtSecret();
+  if (!secret) throw new Error("JWT_SECRET is not configured on the server");
+  return jwt.sign({id}, secret, {expiresIn:"7d"});
+}
 
 function authMiddleware(req,res,next){
+  const secret = getJwtSecret();
+  if (!secret) return res.status(500).json({error:"JWT_SECRET is not configured on the server"});
   const h = req.headers.authorization;
   if(!h||!h.startsWith("Bearer ")) return res.status(401).json({error:"No token"});
   try{
-    const decoded = jwt.verify(h.split(" ")[1], JWT_SECRET);
+    const decoded = jwt.verify(h.split(" ")[1], secret);
     req.userId = decoded.id;
     next();
   }catch{ res.status(401).json({error:"Invalid token"}); }
@@ -31,11 +47,18 @@ function authMiddleware(req,res,next){
 // POST /api/auth/admin-login — server-verified admin password login returning signed JWT
 router.post("/admin-login", (req, res) => {
   const { password } = req.body || {};
-  const expected = process.env.ADMIN_PASSWORD || "advantage1995";
-  if (!password || String(password) !== expected) {
+  const expected = process.env.ADMIN_PASSWORD;
+  const secret = getJwtSecret();
+  if (!expected) {
+    return res.status(500).json({ error: "ADMIN_PASSWORD is not configured on the server" });
+  }
+  if (!secret) {
+    return res.status(500).json({ error: "JWT_SECRET is not configured on the server" });
+  }
+  if (!password || !safeEqual(String(password), expected)) {
     return res.status(401).json({ error: "Incorrect password. Please try again." });
   }
-  const token = jwt.sign({ role: "admin", isAdmin: true }, JWT_SECRET, { expiresIn: "12h" });
+  const token = jwt.sign({ role: "admin", isAdmin: true }, secret, { expiresIn: "12h" });
   res.json({ token, role: "admin", expiresIn: "12h" });
 });
 

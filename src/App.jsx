@@ -36,30 +36,40 @@ function findProductByQuery(list = []) {
 }
 
 function useProducts(defaults) {
+  const mergeWithDefaults = (list) => list.map(p => {
+    const pid = p._id || p.id;
+    const def = defaults.find(d => d.id === p.id || (p.name && d.name.toLowerCase() === p.name.toLowerCase()));
+    if (!def) return { ...p, id: pid };
+    const img = p.image || def.image || "";
+    const imgs = Array.isArray(p.images) && p.images.length > 0 ? p.images : (def.images || (img ? [img] : []));
+    return { ...def, ...p, id: pid, image: img, images: imgs };
+  });
+
   const [products, setProducts] = useState(() => {
     try {
       const s = localStorage.getItem("advantage_products");
-      if (s) {
-        const parsed = JSON.parse(s);
-        return parsed.map(p => {
-          const def = defaults.find(d => d.id === p.id);
-          if (!def) return p;
-          const img = p.image || def.image || "";
-          const imgs = Array.isArray(p.images) && p.images.length > 0 ? p.images : (def.images || (img ? [img] : []));
-          return { ...def, ...p, image: img, images: imgs };
-        });
-      }
+      if (s) return mergeWithDefaults(JSON.parse(s));
       return defaults;
     }
     catch { return defaults; }
   });
   useEffect(() => {
+    let active = true;
+    fetch(API + "/products")
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (!active || !Array.isArray(data) || data.length === 0) return;
+        const merged = mergeWithDefaults(data);
+        setProducts(merged);
+        try { localStorage.setItem("advantage_products", JSON.stringify(merged)); } catch {}
+      })
+      .catch(() => {});
     const fn = () => {
-      try { const s = localStorage.getItem("advantage_products"); if (s) setProducts(JSON.parse(s)); }
+      try { const s = localStorage.getItem("advantage_products"); if (s) setProducts(mergeWithDefaults(JSON.parse(s))); }
       catch {}
     };
     window.addEventListener("storage", fn);
-    return () => window.removeEventListener("storage", fn);
+    return () => { active = false; window.removeEventListener("storage", fn); };
   }, []);
   return products;
 }
@@ -2013,7 +2023,7 @@ export default function App(){
   useEffect(()=>{
     fetch(API+"/settings/public")
       .then(r=>r.ok?r.json():null)
-      .then(d=>{if(d){setStoreSettings(d);try{localStorage.setItem("advantage_store_settings",JSON.stringify({...storeSettings,...d}));}catch{}}})
+      .then(d=>{if(d){setStoreSettings(prev=>{const next={...prev,...d};try{localStorage.setItem("advantage_store_settings",JSON.stringify(next));}catch{}return next;});}})
       .catch(()=>{});
     const onStorage=()=>{
       try{const s=localStorage.getItem("advantage_store_settings");if(s)setStoreSettings(JSON.parse(s));}catch{}
@@ -2721,7 +2731,7 @@ export default function App(){
           if(Array.isArray(p.useCases)&&p.useCases.includes(selectedNeed)) return true;
           const sp=JSON.stringify(p.specs||{}).toLowerCase()+" "+(p.spec||"").toLowerCase();
           if(selectedNeed==="Student") return p.cat==="Laptops"||p.studentPick||sp.includes("ssd");
-          if(selectedNeed==="Office Work") return p.cat==="Desktops"||p.cat==="Printers"||p.cat==="Monitors";
+          if(selectedNeed==="Office Work") return p.cat==="Desktops"||p.cat==="Printers"||/monitor/i.test(p.name||"");
           if(selectedNeed==="Gaming") return sp.includes("rtx")||sp.includes("gtx")||sp.includes("16gb")||sp.includes("i5");
           if(selectedNeed==="Video Editing") return sp.includes("oled")||sp.includes("16gb")||sp.includes("27");
           if(selectedNeed==="Home") return pr<=50000;

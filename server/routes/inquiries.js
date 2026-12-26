@@ -3,6 +3,16 @@ const router    = express.Router();
 const mongoose  = require("mongoose");
 const adminAuth = require("../middleware/auth");
 
+function escHtml(v) {
+  return String(v ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[ch]));
+}
+
 const Inquiry = mongoose.models.Inquiry || mongoose.model("Inquiry",
   new mongoose.Schema({
     name:    { type: String, required: true },
@@ -35,6 +45,13 @@ router.post("/", async (req, res) => {
         auth:{ user:process.env.EMAIL_USER, pass:process.env.EMAIL_PASS }
       });
 
+      const safeName = escHtml(name);
+      const safePhone = escHtml(phone);
+      const safeEmail = escHtml(email);
+      const safeProduct = escHtml(product || "General");
+      const safeMessage = escHtml(message);
+      const waDigits = String(phone).replace(/[^0-9]/g,"");
+
       // Notify admin
       transporter.sendMail({
         from:`"Advantage Silchar Website" <${process.env.EMAIL_USER}>`,
@@ -46,18 +63,18 @@ router.post("/", async (req, res) => {
           </div>
           <div style="padding:20px 24px;background:#fff;border:1px solid #e2e4ea;">
             <table style="width:100%;font-size:14px;border-collapse:collapse;">
-              <tr><td style="padding:8px 0;color:#888;width:100px;">Name</td><td style="padding:8px 0;font-weight:700;color:#0B1F5E;">${name}</td></tr>
-              <tr><td style="padding:8px 0;color:#888;">Phone</td><td style="padding:8px 0;font-weight:700;"><a href="tel:${phone}" style="color:#CC1A1A;">${phone}</a></td></tr>
-              ${email?`<tr><td style="padding:8px 0;color:#888;">Email</td><td style="padding:8px 0;">${email}</td></tr>`:""}
-              <tr><td style="padding:8px 0;color:#888;">Product</td><td style="padding:8px 0;font-weight:700;">${product||"General"}</td></tr>
-              ${message?`<tr><td style="padding:8px 0;color:#888;vertical-align:top;">Message</td><td style="padding:8px 0;">${message}</td></tr>`:""}
+              <tr><td style="padding:8px 0;color:#888;width:100px;">Name</td><td style="padding:8px 0;font-weight:700;color:#0B1F5E;">${safeName}</td></tr>
+              <tr><td style="padding:8px 0;color:#888;">Phone</td><td style="padding:8px 0;font-weight:700;"><a href="tel:${waDigits}" style="color:#CC1A1A;">${safePhone}</a></td></tr>
+              ${email?`<tr><td style="padding:8px 0;color:#888;">Email</td><td style="padding:8px 0;">${safeEmail}</td></tr>`:""}
+              <tr><td style="padding:8px 0;color:#888;">Product</td><td style="padding:8px 0;font-weight:700;">${safeProduct}</td></tr>
+              ${message?`<tr><td style="padding:8px 0;color:#888;vertical-align:top;">Message</td><td style="padding:8px 0;">${safeMessage}</td></tr>`:""}
             </table>
             <div style="margin-top:16px;">
-              <a href="https://wa.me/91${phone.replace(/[^0-9]/g,"")}?text=${encodeURIComponent("Hi "+name+", regarding your enquiry about "+product+"...")}" 
+              <a href="https://wa.me/91${waDigits}?text=${encodeURIComponent("Hi "+name+", regarding your enquiry about "+(product||"General")+"...")}" 
                 style="background:#25D366;color:#fff;padding:10px 20px;text-decoration:none;font-weight:700;font-size:13px;display:inline-block;margin-right:8px;">
                 Reply on WhatsApp
               </a>
-              <a href="tel:${phone}" style="background:#0B1F5E;color:#fff;padding:10px 20px;text-decoration:none;font-weight:700;font-size:13px;display:inline-block;">
+              <a href="tel:${waDigits}" style="background:#0B1F5E;color:#fff;padding:10px 20px;text-decoration:none;font-weight:700;font-size:13px;display:inline-block;">
                 Call Now
               </a>
             </div>
@@ -76,14 +93,14 @@ router.post("/", async (req, res) => {
               <div style="font-size:20px;font-weight:900;color:#fff;">ADVANTAGE <span style="color:#CC1A1A;">SILCHAR</span></div>
             </div>
             <div style="padding:28px;background:#fff;border:1px solid #e2e4ea;">
-              <h2 style="color:#0B1F5E;margin:0 0 12px;">Hi ${name},</h2>
+              <h2 style="color:#0B1F5E;margin:0 0 12px;">Hi ${safeName},</h2>
               <p style="color:#555;font-size:14px;line-height:1.7;">Thank you for your enquiry. We will get back to you shortly.</p>
               <div style="background:#f5f7fa;border:1px solid #e2e4ea;padding:16px 20px;margin:20px 0;font-size:13px;">
-                <strong>Product:</strong> ${product||"General"}<br/>
-                <strong>Phone:</strong> ${phone}<br/>
-                ${message?"<strong>Message:</strong> "+message:""}
+                <strong>Product:</strong> ${safeProduct}<br/>
+                <strong>Phone:</strong> ${safePhone}<br/>
+                ${message?"<strong>Message:</strong> "+safeMessage:""}
               </div>
-              <p style="color:#555;font-size:13px;">Our team will call you at <strong>${phone}</strong> soon.</p>
+              <p style="color:#555;font-size:13px;">Our team will call you at <strong>${safePhone}</strong> soon.</p>
               <div style="margin-top:20px;padding:14px;background:#0B1F5E;color:#fff;font-size:12px;line-height:1.8;">
                 Advantage Silchar — Anand Arcade, Hospital Rd, opposite Civil Hospital, Bilpar, Kanakpur, Silchar, Kanakpur Part-II, Assam 788001<br/>
                 03842-230952 / 9435070738 | Mon–Sat 10AM–8PM

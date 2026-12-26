@@ -5,13 +5,13 @@ const Order = require("../models/Order");
 const adminAuth = require("../middleware/auth");
 const { deductInventory, restoreInventory } = require("../utils/inventory");
 
-const JWT_SECRET = process.env.JWT_SECRET || "advantage_jwt_2025";
-
 function getOptionalUserId(req) {
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret) return null;
   const h = req.headers.authorization || "";
   if (!h.startsWith("Bearer ")) return null;
   try {
-    const decoded = jwt.verify(h.slice(7).trim(), JWT_SECRET);
+    const decoded = jwt.verify(h.slice(7).trim(), jwtSecret);
     return decoded.id || null;
   } catch {
     return null;

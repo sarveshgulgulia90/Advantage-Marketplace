@@ -24,6 +24,7 @@ const productSchema = new mongoose.Schema({
   specs:       { type: Map, of: String, default: {} },
   highlights:  { type: [String], default: [] },
   faqs:        { type: Array, default: [] },
+  priceHistory:{ type: Array, default: [] },
   visible:     { type: Boolean, default: true },
   order:       { type: Number, default: 0 },
 }, { timestamps: true, suppressReservedKeysWarning: true });

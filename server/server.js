@@ -6,17 +6,10 @@ const adminAuth = require("./middleware/auth");
 
 const app  = express();
 const PORT = process.env.PORT || 5000;
-const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "advantage_admin_secret_2025";
 
 /* ── Middleware ── */
 app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
 app.use(express.json({ limit: "10mb" }));
-
-/* ── Debug route ── */
-app.get("/api/debug-token", (req, res) => {
-  const sent = (req.headers["x-admin-token"] || "").trim();
-  res.json({ match: sent === ADMIN_TOKEN.trim(), sentFirst10: sent.slice(0,10), expectedFirst10: ADMIN_TOKEN.trim().slice(0,10) });
-});
 
 /* ── Inline ServiceJob model & routes ── */
 const ServiceJob = mongoose.models.ServiceJob || mongoose.model("ServiceJob",
@@ -142,6 +135,7 @@ app.get("/", (req, res) => res.json({ status: "Advantage API running ✓" }));
 app.use((req, res) => res.status(404).json({ error: "Route not found: " + req.path }));
 
 /* ── Error handler ── */
+// eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => res.status(500).json({ error: err.message }));
 
 /* ── Connect DB ── */

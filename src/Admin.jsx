@@ -296,15 +296,41 @@ function AddNoteBtn({job,onAddNote}){
   );
 }
 
+/* ─── Helpers ────────────────────────────────────────────────────── */
+function isMongoId(val){ return /^[0-9a-fA-F]{24}$/.test(String(val||"")); }
+function normalizeProduct(p){
+  const specs = p?.specs instanceof Map ? Object.fromEntries(p.specs) : (p?.specs || {});
+  return { ...p, id: p._id || p.id, specs };
+}
+function toApiProductPayload(p){
+  const { _id, id, createdAt, updatedAt, __v, ...rest } = p;
+  void _id; void id; void createdAt; void updatedAt; void __v;
+  const qtyRaw = rest.quantity;
+  const quantity = (qtyRaw === "" || qtyRaw === null || qtyRaw === undefined) ? null : Number(qtyRaw);
+  const lowRaw = rest.lowStockAt;
+  const lowStockAt = (lowRaw === "" || lowRaw === null || lowRaw === undefined) ? 3 : Number(lowRaw);
+  return {
+    ...rest,
+    quantity: Number.isFinite(quantity) ? quantity : null,
+    lowStockAt: Number.isFinite(lowStockAt) ? lowStockAt : 3,
+    specs: rest.specs || {},
+    highlights: Array.isArray(rest.highlights) ? rest.highlights.filter(h => String(h || "").trim()) : [],
+    faqs: Array.isArray(rest.faqs) ? rest.faqs.filter(f => f && (String(f.q || "").trim() || String(f.a || "").trim())) : [],
+  };
+}
+
 /* ─── Seed Banner ────────────────────────────────────────────────── */
-function SeedBanner({products,adminHeaders}){
+function SeedBanner({products,adminHeaders,onSeeded}){
   const[status,setStatus]=useState(null);
   async function seed(){
     setStatus("loading");
     try{
-      const res=await fetch(API+"/products/seed",{method:"POST",headers:{"Content-Type":"application/json",...adminHeaders()},body:JSON.stringify(products)});
+      const payload=products.map(toApiProductPayload);
+      const res=await fetch(API+"/products/seed",{method:"POST",headers:{"Content-Type":"application/json",...adminHeaders()},body:JSON.stringify(payload)});
       const d=await res.json();
-      setStatus(res.ok?"done":d.error?.includes("already")?"exists":"error");
+      if(res.ok){setStatus("done");if(onSeeded)onSeeded();}
+      else if(d.error?.includes("already")){setStatus("exists");if(onSeeded)onSeeded();}
+      else setStatus("error");
     }catch{setStatus("error");}
   }
   if(status==="done") return <div style={{background:"#f0fdf4",border:"1px solid #86efac",padding:"12px 18px",marginBottom:20,fontSize:13,color:"#15803d"}}>Products seeded to MongoDB successfully.</div>;
@@ -434,6 +460,7 @@ export default function Admin({defaultProducts,onExit}){
   // Auto-load admin data when logged in
   useEffect(()=>{
     if(authed && adminToken){
+      loadProducts();
       loadInquiries();
       loadServiceJobs();
       loadOrders();
@@ -458,6 +485,65 @@ export default function Admin({defaultProducts,onExit}){
     }catch{
       showToast("Browser storage full — set Cloudinary in Settings or use image URLs","error");
     }
+  }
+
+  /* Products API Sync (with localStorage fallback) */
+  async function loadProducts(){
+    try{
+      const res=await fetch(API+"/products/admin/all",{headers:adminHeaders()});
+      const d=await res.json();
+      if(res.ok && Array.isArray(d) && d.length>0){
+        const normalized=d.map(normalizeProduct);
+        persist(normalized);
+      }
+    }catch{}
+  }
+  async function syncProductUpdate(prodObj){
+    const mongoId=isMongoId(prodObj?._id)?prodObj._id:isMongoId(prodObj?.id)?prodObj.id:null;
+    if(!mongoId) return null;
+    try{
+      const res=await fetch(API+"/products/"+mongoId,{
+        method:"PUT",
+        headers:{"Content-Type":"application/json",...adminHeaders()},
+        body:JSON.stringify(toApiProductPayload(prodObj)),
+      });
+      if(res.ok){
+        const saved=normalizeProduct(await res.json());
+        setProducts(prev=>{
+          const next=prev.map(p=>(p._id===saved._id||p.id===saved.id||p.id===prodObj.id)?saved:p);
+          try{ss(next);}catch{}
+          return next;
+        });
+        return saved;
+      }
+    }catch{}
+    return null;
+  }
+  async function syncProductCreate(localProd){
+    try{
+      const res=await fetch(API+"/products",{
+        method:"POST",
+        headers:{"Content-Type":"application/json",...adminHeaders()},
+        body:JSON.stringify(toApiProductPayload(localProd)),
+      });
+      if(res.ok){
+        const saved=normalizeProduct(await res.json());
+        setProducts(prev=>{
+          const next=prev.map(p=>p.id===localProd.id?saved:p);
+          try{ss(next);}catch{}
+          return next;
+        });
+        return saved;
+      }
+    }catch{}
+    return null;
+  }
+  async function syncProductDelete(prodObj){
+    const mongoId=isMongoId(prodObj?._id)?prodObj._id:isMongoId(prodObj?.id)?prodObj.id:null;
+    if(!mongoId) return;
+    try{
+      await fetch(API+"/products/"+mongoId,{method:"DELETE",headers:adminHeaders()});
+    }catch{}
   }
 
   /* Inquiries */
@@ -1014,6 +1100,9 @@ export default function Admin({defaultProducts,onExit}){
   function generateInvoice(inq){
     setInvoiceData(inq);
   }
+  const[allReviews,setAllReviews]=useState([]);
+  const[revLoading,setRevLoading]=useState(false);
+
   async function loadAllReviews(){
     setRevLoading(true);
     try{
@@ -1050,25 +1139,48 @@ export default function Admin({defaultProducts,onExit}){
     if(editId!==null){
       const existing=products.find(p=>p.id===editId);
       // Save price history if price changed
-      const priceHistory=existing?.priceHistory||[];
+      const priceHistory=[...(existing?.priceHistory||[])];
       if(existing&&existing.price!==form.price.trim()){
         priceHistory.unshift({price:existing.price,date:new Date().toISOString()});
       }
-      persist(products.map(p=>p.id===editId?{...form,id:editId,spec,highlights,priceHistory:priceHistory.slice(0,5)}:p));
+      const updated={...existing,...form,id:editId,spec,highlights,priceHistory:priceHistory.slice(0,5)};
+      persist(products.map(p=>p.id===editId?updated:p));
+      if(isMongoId(existing?._id)||isMongoId(editId)) syncProductUpdate(updated);
+      else syncProductCreate(updated);
       showToast('"'+form.name+'" updated');
     }else{
-      persist([...products,{...form,id:Date.now(),spec,highlights,priceHistory:[]}]);
+      const created={...form,id:Date.now(),spec,highlights,priceHistory:[]};
+      persist([...products,created]);
+      syncProductCreate(created);
       showToast('"'+form.name+'" added');
     }
     setForm(EMPTY);setEditId(null);setTab("products");
   }
   function handleEdit(p){
-    setForm({name:p.name,cat:p.cat,price:p.price,icon:p.icon||"💻",isNew:p.isNew||false,inStock:p.inStock!==false,onOrder:p.onOrder||false,orderDays:p.orderDays||"3-5",badge:p.badge||"",useCases:p.useCases||[],quantity:p.quantity||"",lowStockAt:p.lowStockAt||"3",image:p.image||"",images:p.images||(p.image?[p.image]:[]),spec:p.spec||"",specs:p.specs||{},highlights:p.highlights?.length?p.highlights:["","","",""],faqs:p.faqs?.length?p.faqs:[{q:"",a:""},{q:"",a:""}]});
+    setForm({name:p.name,cat:p.cat,price:p.price,icon:p.icon||"💻",isNew:p.isNew||false,inStock:p.inStock!==false,onOrder:p.onOrder||false,orderDays:p.orderDays||"3-5",badge:p.badge||"",useCases:p.useCases||[],studentPick:!!p.studentPick,studentNote:p.studentNote||"",recommended:!!p.recommended,recommendedNote:p.recommendedNote||"",quantity:p.quantity??"",lowStockAt:p.lowStockAt??"3",image:p.image||"",images:p.images||(p.image?[p.image]:[]),spec:p.spec||"",specs:p.specs||{},highlights:p.highlights?.length?p.highlights:["","","",""],faqs:p.faqs?.length?p.faqs:[{q:"",a:""},{q:"",a:""}]});
     setEditId(p.id);setTab("add");window.scrollTo({top:0,behavior:"smooth"});
   }
-  function handleDelete(id){persist(products.filter(p=>p.id!==id));setDelConfirm(null);showToast("Product deleted","error");}
-  function toggleNew(id){persist(products.map(p=>p.id===id?{...p,isNew:!p.isNew}:p));}
-  function toggleStock(id){persist(products.map(p=>p.id===id?{...p,inStock:p.inStock===false}:p));}
+  function handleDelete(id){
+    const target=products.find(p=>p.id===id);
+    persist(products.filter(p=>p.id!==id));
+    setDelConfirm(null);
+    syncProductDelete(target);
+    showToast("Product deleted","error");
+  }
+  function toggleNew(id){
+    const target=products.find(p=>p.id===id);
+    if(!target)return;
+    const updated={...target,isNew:!target.isNew};
+    persist(products.map(p=>p.id===id?updated:p));
+    syncProductUpdate(updated);
+  }
+  function toggleStock(id){
+    const target=products.find(p=>p.id===id);
+    if(!target)return;
+    const updated={...target,inStock:target.inStock===false};
+    persist(products.map(p=>p.id===id?updated:p));
+    syncProductUpdate(updated);
+  }
 
   const lowStockProducts=products.filter(isLowStock);
   const filtered=filterCat==="All"?products:filterCat==="__LOW_STOCK__"?lowStockProducts:products.filter(p=>p.cat===filterCat);
@@ -1192,7 +1304,7 @@ export default function Admin({defaultProducts,onExit}){
           <Stat label="Out of Stock" value={products.filter(p=>p.inStock===false).length} alert/>
         </div>
 
-        <SeedBanner products={products} adminHeaders={adminHeaders}/>
+        <SeedBanner products={products} adminHeaders={adminHeaders} onSeeded={loadProducts}/>
 
         {/* Tabs */}
         <div style={{display:"flex",gap:0,marginBottom:24,borderBottom:"2px solid "+BORDER,flexWrap:"wrap"}}>
@@ -1277,6 +1389,7 @@ export default function Admin({defaultProducts,onExit}){
                       }
                       if(imported.length>0){
                         persist([...products,...imported]);
+                        imported.forEach(item=>syncProductCreate(item));
                         showToast(imported.length+" products imported from CSV");
                       }else{
                         showToast("No valid rows found. Check CSV format.","error");
@@ -1336,9 +1449,11 @@ export default function Admin({defaultProducts,onExit}){
                     <div style={{fontSize:11,color:"#aaa"}}>{p.cat} &nbsp;·&nbsp; {p.spec}</div>
                   </div>
                   <InlinePrice product={p} onSave={newPrice=>{
-                    const priceHistory=p.priceHistory||[];
+                    const priceHistory=[...(p.priceHistory||[])];
                     if(p.price!==newPrice) priceHistory.unshift({price:p.price,date:new Date().toISOString()});
-                    persist(products.map(x=>x.id===p.id?{...x,price:newPrice,priceHistory:priceHistory.slice(0,5)}:x));
+                    const updated={...p,price:newPrice,priceHistory:priceHistory.slice(0,5)};
+                    persist(products.map(x=>x.id===p.id?updated:x));
+                    syncProductUpdate(updated);
                     showToast("Price updated");
                   }}/>
                   <div style={{display:"flex",gap:6,flexShrink:0,flexWrap:"wrap"}}>
@@ -1355,7 +1470,9 @@ export default function Admin({defaultProducts,onExit}){
                     </button>
                     <button onClick={()=>{
                       const next=!p.recommended;
-                      persist(products.map(x=>x.id===p.id?{...x,recommended:next}:x));
+                      const updated={...p,recommended:next};
+                      persist(products.map(x=>x.id===p.id?updated:x));
+                      syncProductUpdate(updated);
                       showToast(next?`${p.name} featured in ${p.cat}`:`Removed Top Pick from ${p.name}`);
                     }} style={{padding:"4px 10px",fontSize:11,fontWeight:700,border:"1px solid "+(p.recommended?"#f59e0b":BORDER),background:p.recommended?"#fef3c7":"#fff",color:p.recommended?"#b45309":"#666",cursor:"pointer",fontFamily:"inherit"}}>
                       {p.recommended?"★ Top Pick":"☆ Top Pick"}
@@ -1928,7 +2045,7 @@ export default function Admin({defaultProducts,onExit}){
                     {analytics.outOfStockList.map(p=>(
                       <div key={p.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 0",borderBottom:"1px solid "+BORDER}}>
                         <div><span style={{fontWeight:600,fontSize:13,color:NAVY}}>{p.name}</span><span style={{fontSize:11,color:"#aaa",marginLeft:8}}>{p.cat}</span></div>
-                        <button onClick={()=>{persist(products.map(x=>x.id===p.id?{...x,inStock:true}:x));showToast(p.name+" marked in stock");loadAnalytics();}}
+                        <button onClick={()=>{const updated={...p,inStock:true};persist(products.map(x=>x.id===p.id?updated:x));syncProductUpdate(updated);showToast(p.name+" marked in stock");loadAnalytics();}}
                           style={{background:"#fff",color:"#16a34a",border:"1px solid #16a34a",padding:"4px 10px",fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>
                           Mark In Stock
                         </button>
